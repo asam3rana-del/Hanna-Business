@@ -361,8 +361,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await SyncRepository.waitIdle();
     await AppDatabase.instance.close();
     await Session.clear();
-    // Is ke baad yeh screen dispose ho jati hai (MaterialApp ka key badalta hai) — context ab use nahi.
+    // Is ke baad login screen khulti hai (main.dart _onGateChange) — context ab use nahi.
     await DemoMode.setEnabled(on);
+    await Business.adopt(Business.current); // demo shop bhi isi karobar ki
   }
 
   Future<void> _logout() async {

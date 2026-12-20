@@ -12,6 +12,7 @@ import '../backup/backup_export.dart';
 import '../backup/backup_helper.dart';
 import '../backup/backup_password_store.dart';
 import '../backup/offsite_backup.dart';
+import '../services/business_type.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
@@ -358,6 +359,7 @@ class _BackupBodyState extends State<_BackupBody> {
       ),
     );
     await Session.clear();
+    await Business.adopt(Business.current); // backup mein jo karobar tha wahi khule
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),

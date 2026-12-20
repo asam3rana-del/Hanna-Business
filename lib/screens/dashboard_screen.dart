@@ -1605,7 +1605,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         crossAxisCount: cols,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        mainAxisExtent: extent,
+        mainAxisExtent: extent + 8, // do line ka naam + do line ki tafseel (tablet par 1px kam parta tha)
       ),
       itemCount: actions.length,
       itemBuilder: (_, i) => _actionCard(actions[i], p),

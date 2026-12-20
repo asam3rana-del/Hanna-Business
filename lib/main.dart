@@ -106,8 +106,51 @@ Future<void> _revalidateSession() async {
   } catch (_) {}
 }
 
-class AhDeveloperApp extends StatelessWidget {
+class AhDeveloperApp extends StatefulWidget {
   const AhDeveloperApp({super.key});
+
+  @override
+  State<AhDeveloperApp> createState() => _AhDeveloperAppState();
+}
+
+class _AhDeveloperAppState extends State<AhDeveloperApp> {
+  static String _gate() => '${DemoMode.enabled}-${LicenseService.current.allowed}-${Business.current}';
+  final _changes = Listenable.merge([DemoMode.notifier, LicenseService.notifier, Business.notifier]);
+  String _last = _gate();
+
+  @override
+  void initState() {
+    super.initState();
+    _changes.addListener(_onGateChange);
+  }
+
+  @override
+  void dispose() {
+    _changes.removeListener(_onGateChange);
+    super.dispose();
+  }
+
+  /// FIX: MaterialApp ki nayi key ke bawajood AppLock.navigatorKey (GlobalKey) PURANA Navigator apni screens
+  /// samet saath le aata hai — karobar chunne ke baad "What is your business?" wahin atki rehti thi (START band).
+  /// Is liye karobar / demo / license badalte hi pehli screen khud khol do.
+  void _onGateChange() {
+    final now = _gate();
+    if (now == _last) return;
+    _last = now;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppLock.navigatorKey.currentState
+          ?.pushAndRemoveUntil(MaterialPageRoute<void>(builder: (_) => _home()), (_) => false);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// License nahi -> License screen; karobar nahi chuna -> picker; session hai to dashboard, warna login/setup.
+  static Widget _home() => !LicenseService.current.allowed
+      ? const LicenseScreen(gate: true)
+      : !Business.chosen
+          ? const BusinessPickScreen()
+          : (Session.isLoggedIn ? const DashboardScreen() : const LoginScreen());
 
   @override
   Widget build(BuildContext context) {
@@ -151,12 +194,7 @@ class AhDeveloperApp extends StatelessWidget {
               ),
             ),
           ),
-          // Session hai to seedha dashboard, warna login/setup.
-          home: !licensed
-              ? const LicenseScreen(gate: true)
-              : !Business.chosen
-                  ? const BusinessPickScreen()
-                  : (Session.isLoggedIn ? const DashboardScreen() : const LoginScreen()),
+          home: _home(),
         );
       },
     );

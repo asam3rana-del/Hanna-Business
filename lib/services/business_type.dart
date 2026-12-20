@@ -62,6 +62,13 @@ class Business {
     _set(type);
   }
 
+  /// Doosri database khuli (demo shop / backup restore): us mein karobar likha ho to wahi, warna [was] hi rahe.
+  static Future<void> adopt(String was) async {
+    final v = await UserRepository.instance.getSetting(settingKey) ?? '';
+    if (all.contains(v)) return _set(v);
+    if (all.contains(was)) await save(was);
+  }
+
   static void _set(String v) {
     Loc.terms = v == hardware ? Loc.hardwareTerms : (v == agri ? Loc.agriTerms : Loc.shopTerms);
     notifier.value = v;
