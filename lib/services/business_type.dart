@@ -1,0 +1,83 @@
+import 'package:flutter/foundation.dart';
+
+import '../db/user_repository.dart';
+import '../utils/loc.dart';
+
+/// Ye dukaan kya karobar karti hai. Pehli dafa app khulte hi poocha jata hai (screens/business_pick_screen.dart),
+/// baad mein sirf Admin Settings se badal sakta hai. Dashboard, sidebar, settings, reports, sale screen aur roz ki
+/// notification isi se banti hai. Badalne se koi data nahi mitta: doosre karobar ka maal bas chhup jata hai.
+///
+/// Naya karobar jorna ho: yahan naam + [all], neeche ke sawal (getters), phir dashboard / desktop_shell / settings
+/// mein us ki screens, aur menu_repository mein us ka tayyar menu.
+class Business {
+  Business._();
+
+  static const settingKey = 'business_type';
+
+  static const hardware = 'hardware';
+  static const bakery = 'bakery';
+  static const food = 'food';
+  static const milk = 'milk';
+  static const foodMilk = 'food_milk';
+  static const agri = 'agri';
+  static const cloth = 'cloth';
+  static const footwear = 'footwear';
+  static const mobile = 'mobile';
+  static const pharmacy = 'pharmacy';
+  static const all = <String>[hardware, cloth, footwear, mobile, pharmacy, agri, bakery, food, milk, foodMilk];
+
+  /// '' = abhi chuna nahi gaya.
+  static final ValueNotifier<String> notifier = ValueNotifier<String>('');
+  static String get current => notifier.value;
+  static bool get chosen => current.isNotEmpty;
+
+  // ---- is karobar mein kya kya hai
+  static bool get isHardware => current == hardware;
+  static bool get isBakery => current == bakery;
+  static bool get isAgri => current == agri;
+  static bool get isMobile => current == mobile;
+  static bool get isFootwear => current == footwear;
+  static bool get isPharmacy => current == pharmacy;
+
+  /// Apni screens screens/biz_kit.dart se (agri, cloth, footwear, mobile, pharmacy).
+  static bool get hasKit => const {agri, cloth, footwear, mobile, pharmacy}.contains(current);
+
+  /// Sale se quotation banti hai.
+  static bool get hasQuotes => isHardware || isAgri;
+
+  /// Counter ke button, menu, tayyari, wastage, advance orders.
+  static bool get hasCounter => !isHardware && !hasKit;
+  static bool get hasFood => current != milk && hasCounter;
+  static bool get hasMilk => hasCounter && !isBakery && current != food;
+
+  static Future<String> load() async {
+    final v = await UserRepository.instance.getSetting(settingKey) ?? '';
+    _set(all.contains(v) ? v : '');
+    return current;
+  }
+
+  static Future<void> save(String type) async {
+    if (!all.contains(type)) throw ArgumentError('Karobar chunein');
+    await UserRepository.instance.setSetting(settingKey, type);
+    _set(type);
+  }
+
+  static void _set(String v) {
+    Loc.terms = v == hardware ? Loc.hardwareTerms : (v == agri ? Loc.agriTerms : Loc.shopTerms);
+    notifier.value = v;
+  }
+
+  static String name(String t) => switch (t) {
+        hardware => Loc.t('Hardware Store', 'ہارڈویئر اسٹور'),
+        cloth => Loc.t('Cloth Shop', 'کپڑے کی دکان'),
+        footwear => Loc.t('Shoe Shop', 'جوتوں کی دکان'),
+        mobile => Loc.t('Mobile Shop', 'موبائل شاپ'),
+        pharmacy => Loc.t('Pharmacy', 'فارمیسی'),
+        agri => Loc.t('Khad, Spray & Seed', 'کھاد، سپرے اور بیج'),
+        bakery => Loc.t('Bakery & Sweets', 'بیکری اور سویٹس'),
+        food => Loc.t('Food Point', 'فوڈ پوائنٹ'),
+        milk => Loc.t('Milk Shop', 'ملک شاپ'),
+        foodMilk => Loc.t('Food Point + Milk Shop', 'فوڈ پوائنٹ + ملک شاپ'),
+        _ => Loc.t('Business', 'کاروبار'),
+      };
+}
