@@ -36,6 +36,7 @@ import '../widgets/autocomplete_options.dart';
 import 'purchase_history_screen.dart';
 import '../widgets/premium_widgets.dart';
 import '../widgets/unit_dialog.dart';
+import '../models/sized_kind.dart';
 import '../theme/theme_manager.dart';
 import '../widgets/contact_pick_button.dart';
 
@@ -693,7 +694,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
       }
     });
     _saveDraftSoon();
-    _toast(Loc.t('${lines.length} sizes • ${pairs.round()} pairs added', '${lines.length} سائز • ${pairs.round()} جوڑے شامل'));
+    _toast(SizedKind.t('${lines.length} sizes • ${pairs.round()} pairs added', '${lines.length} سائز • ${pairs.round()} جوڑے شامل'));
   }
 
   void _editLine(int i) {
@@ -2146,7 +2147,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
                 ),
               ),
               // Ek article ke saare rang / size ek dafa mein.
-              if (!editing && Business.isFootwear)
+              if (!editing && Business.hasSizes)
                 FilledButton.tonalIcon(
                   onPressed: _addFromArticle,
                   icon: const Icon(Icons.grid_view_outlined, size: 18),

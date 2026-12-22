@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../db/product_repository.dart';
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
@@ -108,7 +109,7 @@ class _ShoeArticlesScreenState extends State<ShoeArticlesScreen> {
       appBar: AppBar(
         backgroundColor: p.navy,
         foregroundColor: Colors.white,
-        title: Text(Loc.t('Shoe Articles', 'جوتوں کے آرٹیکل')),
+        title: Text(SizedKind.t('Shoe Articles', 'جوتوں کے آرٹیکل')),
         actions: [
           IconButton(
             tooltip: Loc.t('Old stock & profit', 'پرانا سٹاک اور منافع'),
@@ -215,7 +216,7 @@ class _ShoeArticlesScreenState extends State<ShoeArticlesScreen> {
       child: Row(children: [
         box(Loc.t('Articles', 'آرٹیکل'), '${list.length}', p.textDark),
         const SizedBox(width: 8),
-        box(Loc.t('Pairs in stock', 'سٹاک میں جوڑے'), _n(pairs), p.teal),
+        box(SizedKind.t('Pairs in stock', 'سٹاک میں جوڑے'), _n(pairs), p.teal),
         const SizedBox(width: 8),
         box(Loc.t('Sizes finished', 'ختم سائز'), '$out', out > 0 ? p.red : p.textMuted),
       ]),
@@ -230,7 +231,7 @@ class _ShoeArticlesScreenState extends State<ShoeArticlesScreen> {
             const SizedBox(height: 10),
             Text(
               none
-                  ? Loc.t('No shoe articles yet.\nTap "New Article" to add an article with all its sizes and colors at once.',
+                  ? SizedKind.t('No shoe articles yet.\nTap "New Article" to add an article with all its sizes and colors at once.',
                       'ابھی کوئی آرٹیکل نہیں۔\n"نیا آرٹیکل" دبائیں — ایک ہی بار میں سارے سائز اور رنگ۔')
                   : Loc.t('Nothing matches.', 'کچھ نہیں ملا۔'),
               textAlign: TextAlign.center,
@@ -295,7 +296,7 @@ class _ShoeArticlesScreenState extends State<ShoeArticlesScreen> {
             const SizedBox(width: 8),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(_n(a.totalPairs), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: p.teal)),
-              Text(Loc.t('pairs', 'جوڑے'), style: TextStyle(fontSize: 11, color: p.textMuted)),
+              Text(SizedKind.t('pairs', 'جوڑے'), style: TextStyle(fontSize: 11, color: p.textMuted)),
               if (a.salePrice > 0)
                 Text('Rs ${_n(a.salePrice)}${a.priceVaries ? '+' : ''}',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: a.onSale ? p.red : p.textDark)),

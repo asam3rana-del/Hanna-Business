@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../db/purchase_repository.dart';
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
 
@@ -67,7 +68,7 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
     final cost = double.tryParse(_cost.text.trim()) ?? 0;
     final sale = double.tryParse(_sale.text.trim()) ?? 0;
     if (cost <= 0) {
-      _toast(Loc.t('Enter purchase rate (per pair)', 'خریداری ریٹ (فی جوڑا) لکھیں'));
+      _toast(SizedKind.t('Enter purchase rate (per pair)', 'خریداری ریٹ (فی جوڑا) لکھیں'));
       return;
     }
     // Sale rate badla ho to hi products ka sale rate update (0 = na badlo).
@@ -87,10 +88,64 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
       ));
     }
     if (lines.isEmpty) {
-      _toast(Loc.t('Enter pairs in at least one size', 'کم از کم ایک سائز میں جوڑے لکھیں'));
+      _toast(SizedKind.t('Enter pairs in at least one size', 'کم از کم ایک سائز میں جوڑے لکھیں'));
       return;
     }
     Navigator.of(context).pop(lines);
+  }
+
+  /// Garments aksar set mein aate hain (S1 M2 L2 XL1): set likho, har rang ke saare khane khud bhar jate hain.
+  Future<void> _fillSet(ShoeArticle a) async {
+    final sets = TextEditingController(text: '1');
+    final per = {for (final s in a.sizes) s: TextEditingController(text: '1')};
+    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(Loc.t('Fill by set', 'سیٹ سے بھریں')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(Loc.t('Pieces of each size in one set', 'ایک سیٹ میں ہر سائز کے پیس')),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 10, children: [
+              for (final e in per.entries)
+                SizedBox(
+                  width: 62,
+                  child: TextField(
+                    key: ValueKey('set_${e.key}'),
+                    controller: e.value,
+                    textAlign: TextAlign.center,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: digits,
+                    decoration: InputDecoration(labelText: e.key, isDense: true, border: const OutlineInputBorder()),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 14),
+            TextField(
+              key: const ValueKey('set_count'),
+              controller: sets,
+              keyboardType: TextInputType.number,
+              inputFormatters: digits,
+              decoration: InputDecoration(
+                  labelText: Loc.t('Sets of each color', 'ہر رنگ کے کتنے سیٹ'), isDense: true, border: const OutlineInputBorder()),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(Loc.t('Cancel', 'منسوخ'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(Loc.t('Fill', 'بھریں'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final n = int.tryParse(sets.text) ?? 0;
+    setState(() {
+      for (final v in a.variants) {
+        final q = n * (int.tryParse(per[v.size]?.text ?? '') ?? 0);
+        _cell(v).text = q > 0 ? '$q' : '';
+      }
+    });
   }
 
   /// Grid ke andar hi naya size / rang: sirf wahi khane bante hain (baqi sizes dobara / duplicate nahi).
@@ -105,7 +160,7 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
           TextField(
             controller: sizeCtrl,
             autofocus: true,
-            decoration: InputDecoration(labelText: Loc.t('Size(s) *', 'سائز *'), hintText: '45   or   40, 41'),
+            decoration: InputDecoration(labelText: Loc.t('Size(s) *', 'سائز *'), hintText: SizedKind.current.isGarments ? 'XL   or   S, M, L' : '45   or   40, 41'),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -140,7 +195,7 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
       });
       _toast(made == 0
           ? Loc.t('These sizes already exist', 'یہ سائز پہلے سے موجود ہیں')
-          : Loc.t('$made new size/color added — now enter pairs', '$made نیا سائز/رنگ شامل — اب جوڑے لکھیں'));
+          : SizedKind.t('$made new size/color added — now enter pairs', '$made نیا سائز/رنگ شامل — اب جوڑے لکھیں'));
     } catch (e) {
       if (mounted) _toast('${Loc.t('Could not add', 'شامل نہیں ہوا')}: $e');
     }
@@ -172,7 +227,7 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), // rang theme se (dark mode mein bhi parhne layak)
                   onPressed: _done,
                   icon: const Icon(Icons.playlist_add),
-                  label: Text(Loc.t('Add ${_pairs.round()} pairs to bill', '${_pairs.round()} جوڑے بل میں ڈالیں')),
+                  label: Text(SizedKind.t('Add ${_pairs.round()} pairs to bill', '${_pairs.round()} جوڑے بل میں ڈالیں')),
                 ),
               ),
             ),
@@ -207,7 +262,7 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
         Padding(
           padding: const EdgeInsets.all(20),
           child: Text(
-              Loc.t('No shoe articles yet — first make one in Shoe Articles > New Article.',
+              SizedKind.t('No shoe articles yet — first make one in Shoe Articles > New Article.',
                   'ابھی کوئی آرٹیکل نہیں — پہلے Shoe Articles > New Article سے بنائیں۔'),
               textAlign: TextAlign.center,
               style: TextStyle(color: p.textMuted)),
@@ -249,7 +304,7 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
             controller: _cost,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: numFmt,
-            decoration: dec(Loc.t('Purchase rate / pair', 'خریداری ریٹ / جوڑا')),
+            decoration: dec(SizedKind.t('Purchase rate / pair', 'خریداری ریٹ / جوڑا')),
           ),
         ),
         const SizedBox(width: 10),
@@ -258,12 +313,12 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
             controller: _sale,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: numFmt,
-            decoration: dec(Loc.t('Sale rate / pair', 'سیل ریٹ / جوڑا')),
+            decoration: dec(SizedKind.t('Sale rate / pair', 'سیل ریٹ / جوڑا')),
           ),
         ),
       ]),
       const SizedBox(height: 16),
-      Text(Loc.t('PAIRS PER SIZE', 'ہر سائز کے جوڑے'),
+      Text(SizedKind.t('PAIRS PER SIZE', 'ہر سائز کے جوڑے'),
           style: TextStyle(fontSize: 12, letterSpacing: 1.1, fontWeight: FontWeight.w900, color: p.teal)),
       const SizedBox(height: 8),
       Container(
@@ -326,15 +381,23 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
       const SizedBox(height: 8),
       Align(
         alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton.icon(
-          onPressed: () => _addSize(a),
-          icon: const Icon(Icons.add),
-          label: Text(Loc.t('Size / color', 'سائز / رنگ')),
-        ),
+        child: Wrap(spacing: 8, runSpacing: 4, children: [
+          if (SizedKind.current.isGarments)
+            FilledButton.tonalIcon(
+              onPressed: () => _fillSet(a),
+              icon: const Icon(Icons.inventory_2_outlined),
+              label: Text(Loc.t('Fill by set', 'سیٹ سے بھریں')),
+            ),
+          OutlinedButton.icon(
+            onPressed: () => _addSize(a),
+            icon: const Icon(Icons.add),
+            label: Text(Loc.t('Size / color', 'سائز / رنگ')),
+          ),
+        ]),
       ),
       const SizedBox(height: 8),
       Text(
-        Loc.t('Small number under each box = pairs in stock now. Empty boxes are skipped. Size not in the list? Tap "+ Size / color" — only that size is added.',
+        SizedKind.t('Small number under each box = pairs in stock now. Empty boxes are skipped. Size not in the list? Tap "+ Size / color" — only that size is added.',
             'ہر خانے کے نیچے چھوٹا نمبر = ابھی سٹاک۔ خالی خانے چھوڑ دیے جاتے ہیں۔ سائز لسٹ میں نہیں؟ "+ سائز / رنگ" دبائیں — صرف وہی سائز بنے گا۔'),
         style: TextStyle(fontSize: 12, color: p.textMuted),
       ),

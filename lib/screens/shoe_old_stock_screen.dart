@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
@@ -159,7 +160,7 @@ class _ShoeOldStockScreenState extends State<ShoeOldStockScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: p.cardWhite, borderRadius: BorderRadius.circular(14), border: Border.all(color: p.border)),
           child: Row(children: [
-            Expanded(child: _fig(p, Loc.t('Old pairs', 'پرانے جوڑے'), '${totalPairs.round()}', p.amber)),
+            Expanded(child: _fig(p, SizedKind.t('Old pairs', 'پرانے جوڑے'), '${totalPairs.round()}', p.amber)),
             if (_canProfit) Expanded(child: _fig(p, Loc.t('Stuck money (cost)', 'پھنسی رقم (لاگت)'), _rs(totalValue), p.red)),
             Expanded(child: _fig(p, Loc.t('Articles', 'آرٹیکل'), '${arts.length}', p.textDark)),
           ]),
@@ -197,7 +198,7 @@ class _ShoeOldStockScreenState extends State<ShoeOldStockScreen> {
                         child: const Text('SALE', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
                       ),
                     const SizedBox(width: 8),
-                    Text('${pairsOf(g).round()} ${Loc.t('pairs', 'جوڑے')}',
+                    Text('${pairsOf(g).round()} ${SizedKind.t('pairs', 'جوڑے')}',
                         style: TextStyle(fontWeight: FontWeight.w900, color: p.amber)),
                   ]),
                   const SizedBox(height: 6),
@@ -207,7 +208,7 @@ class _ShoeOldStockScreenState extends State<ShoeOldStockScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(color: p.fieldFill, borderRadius: BorderRadius.circular(8)),
                         child: Text(
-                            '${x.variant.color.isEmpty ? '' : '${x.variant.color} '}#${x.variant.size}: ${x.variant.stock.round()}',
+                            '${x.variant.color.isEmpty ? '' : '${x.variant.color} '}${SizedKind.current.sizeLabel(x.variant.size)}: ${x.variant.stock.round()}',
                             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textDark)),
                       ),
                   ]),
@@ -253,7 +254,7 @@ class _ShoeOldStockScreenState extends State<ShoeOldStockScreen> {
         child: list == null
             ? const Center(child: CircularProgressIndicator())
             : list.isEmpty
-                ? Center(child: Text(Loc.t('No shoe sales in this period', 'اس مدت میں جوتوں کی کوئی سیل نہیں'), style: TextStyle(color: p.textMuted)))
+                ? Center(child: Text(SizedKind.t('No shoe sales in this period', 'اس مدت میں جوتوں کی کوئی سیل نہیں'), style: TextStyle(color: p.textMuted)))
                 : _profitList(p, list),
       ),
     ]);
@@ -279,17 +280,17 @@ class _ShoeOldStockScreenState extends State<ShoeOldStockScreen> {
             const Divider(height: 22),
             Row(children: [
               Expanded(
-                  child: _fig(p, Loc.t('Normal rate: ${(pairs - sPairs).round()} pairs', 'اصل ریٹ: ${(pairs - sPairs).round()} جوڑے'),
+                  child: _fig(p, SizedKind.t('Normal rate: ${(pairs - sPairs).round()} pairs', 'اصل ریٹ: ${(pairs - sPairs).round()} جوڑے'),
                       _rs(profit - sProfit), p.teal)),
               Expanded(
-                  child: _fig(p, Loc.t('On Sale / discount: ${sPairs.round()} pairs', 'سیل / ڈسکاؤنٹ: ${sPairs.round()} جوڑے'),
+                  child: _fig(p, SizedKind.t('On Sale / discount: ${sPairs.round()} pairs', 'سیل / ڈسکاؤنٹ: ${sPairs.round()} جوڑے'),
                       _rs(sProfit), sProfit >= 0 ? p.amber : p.red)),
             ]),
             if (sRev > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  Loc.t('Sale/discount pairs earned Rs ${_money.format(sRev.round())}; profit on them is shown separately.',
+                  SizedKind.t('Sale/discount pairs earned Rs ${_money.format(sRev.round())}; profit on them is shown separately.',
                       'سیل / ڈسکاؤنٹ والے جوڑوں سے Rs ${_money.format(sRev.round())} آئے؛ ان کا منافع الگ دکھایا ہے۔'),
                   style: TextStyle(fontSize: 11.5, color: p.textMuted),
                 ),
@@ -312,7 +313,7 @@ class _ShoeOldStockScreenState extends State<ShoeOldStockScreen> {
                 ]),
                 const SizedBox(height: 4),
                 Text(
-                  '${x.pairs.round()} ${Loc.t('pairs', 'جوڑے')} • ${Loc.t('sales', 'بکری')} ${_rs(x.revenue)} • '
+                  '${x.pairs.round()} ${SizedKind.t('pairs', 'جوڑے')} • ${Loc.t('sales', 'بکری')} ${_rs(x.revenue)} • '
                   '${Loc.t('cost', 'لاگت')} ${_rs(x.cost)} • ${x.margin.toStringAsFixed(0)}%',
                   style: TextStyle(fontSize: 12, color: p.textMuted),
                 ),
@@ -320,7 +321,7 @@ class _ShoeOldStockScreenState extends State<ShoeOldStockScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      Loc.t('On Sale: ${x.salePairs.round()} pairs, profit ${_rs(x.saleProfit)}',
+                      SizedKind.t('On Sale: ${x.salePairs.round()} pairs, profit ${_rs(x.saleProfit)}',
                           'سیل پر: ${x.salePairs.round()} جوڑے، منافع ${_rs(x.saleProfit)}'),
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: x.saleProfit >= 0 ? p.amber : p.red),
                     ),

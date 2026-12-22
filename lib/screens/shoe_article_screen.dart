@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
@@ -74,7 +75,7 @@ class _ShoeArticleScreenState extends State<ShoeArticleScreen> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           f(cost, Loc.t('Cost', 'لاگت')),
           f(sale, Loc.t('Sale price', 'سیل ریٹ')),
-          f(reorder, Loc.t('Low alert at (pairs)', 'کم ہونے کی وارننگ (جوڑے)')),
+          f(reorder, SizedKind.t('Low alert at (pairs)', 'کم ہونے کی وارننگ (جوڑے)')),
           Text(Loc.t('Applies to every size and color of ${a.title}.', '${a.title} کے ہر سائز اور رنگ پر لگے گا۔'),
               style: const TextStyle(fontSize: 12)),
         ]),
@@ -120,7 +121,7 @@ class _ShoeArticleScreenState extends State<ShoeArticleScreen> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
             decoration: InputDecoration(
-                labelText: Loc.t('Sale rate per pair (Rs)', 'سیل ریٹ فی جوڑا (روپے)'), isDense: true, border: const OutlineInputBorder()),
+                labelText: SizedKind.t('Sale rate per pair (Rs)', 'سیل ریٹ فی جوڑا (روپے)'), isDense: true, border: const OutlineInputBorder()),
           ),
           const SizedBox(height: 10),
           Text(
@@ -155,7 +156,7 @@ class _ShoeArticleScreenState extends State<ShoeArticleScreen> {
           content: Text(Loc.t('No extra sizes — every size has stock or history', 'کوئی فالتو سائز نہیں — ہر سائز کا سٹاک یا ریکارڈ ہے'))));
       return;
     }
-    final names = list.map((v) => v.color.isEmpty ? '#${v.size}' : '${v.color} #${v.size}').join(', ');
+    final names = list.map((v) => v.color.isEmpty ? SizedKind.current.sizeLabel(v.size) : '${v.color} ${SizedKind.current.sizeLabel(v.size)}').join(', ');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -312,8 +313,8 @@ class _ShoeArticleScreenState extends State<ShoeArticleScreen> {
                     ]),
                     const SizedBox(height: 8),
                     Text(
-                      Loc.t('Tap a box for barcode, sticker and edit. New stock: Purchase screen (scan the sticker or search "${a.article} 8").',
-                          'خانہ دبائیں: بارکوڈ، سٹیکر، ترمیم۔ نیا سٹاک: خریداری سکرین (سٹیکر سکین کریں یا "${a.article} 8" تلاش کریں)۔'),
+                      Loc.t('Tap a box for barcode, sticker and edit. New stock: Purchase screen (scan the sticker or search "${a.article} ${a.sizes.last}").',
+                          'خانہ دبائیں: بارکوڈ، سٹیکر، ترمیم۔ نیا سٹاک: خریداری سکرین (سٹیکر سکین کریں یا "${a.article} ${a.sizes.last}" تلاش کریں)۔'),
                       style: TextStyle(fontSize: 12, color: p.textMuted),
                     ),
                   ]),
@@ -350,7 +351,7 @@ class _ShoeArticleScreenState extends State<ShoeArticleScreen> {
         ),
         const SizedBox(height: 10),
         Row(children: [
-          fig(Loc.t('Pairs', 'جوڑے'), _fmt0(a.totalPairs), p.teal),
+          fig(SizedKind.t('Pairs', 'جوڑے'), _fmt0(a.totalPairs), p.teal),
           fig(
               a.onSale ? Loc.t('SALE −${a.salePercent}% (was ${_fmt0(a.normalPrice)})', 'سیل −${a.salePercent}٪ (اصل ${_fmt0(a.normalPrice)})') : Loc.t('Sale rate', 'سیل ریٹ'),
               'Rs ${_fmt0(a.salePrice)}${a.priceVaries ? '+' : ''}',
@@ -452,7 +453,7 @@ class _ShoeArticleScreenState extends State<ShoeArticleScreen> {
             const SizedBox(height: 6),
             Text(
               '${Loc.t('Barcode', 'بارکوڈ')}: ${v.product.barcode}\n'
-              '${Loc.t('Stock', 'سٹاک')}: ${_fmt0(v.stock)} ${Loc.t('pairs', 'جوڑے')}   •   '
+              '${Loc.t('Stock', 'سٹاک')}: ${_fmt0(v.stock)} ${SizedKind.t('pairs', 'جوڑے')}   •   '
               '${Loc.t('Sale', 'سیل')}: Rs ${_fmt0(v.product.salePrice)}'
               '${Session.isAdminOrManager ? '   •   ${Loc.t('Cost', 'لاگت')}: Rs ${_fmt0(v.product.cost)}' : ''}',
               style: TextStyle(color: p.textMuted, height: 1.5),

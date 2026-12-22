@@ -23,6 +23,7 @@ class _BusinessPickScreenState extends State<BusinessPickScreen> {
   static const _icons = {
     Business.hardware: Icons.hardware,
     Business.cloth: Icons.checkroom_outlined,
+    Business.garments: Icons.dry_cleaning_outlined,
     Business.footwear: Icons.straighten,
     Business.mobile: Icons.phone_android,
     Business.pharmacy: Icons.medication_outlined,
@@ -36,6 +37,7 @@ class _BusinessPickScreenState extends State<BusinessPickScreen> {
   static String _about(String t) => switch (t) {
         Business.hardware => Loc.t('Sizes, quotations, site accounts, mistri commission', 'سائز، کوٹیشن، سائٹس کا حساب، مستری کمیشن'),
         Business.cloth => Loc.t('Unstitched suits, than by gaz, colors, exchange', 'ان سلے سوٹ، گز کا تھان، رنگ، تبدیلی'),
+        Business.garments => Loc.t('Ready-made: S to 5XL, waist, kids sizes, colors, exchange', 'سلے کپڑے: S سے 5XL، کمر، بچوں کے سائز، رنگ، تبدیلی'),
         Business.footwear => Loc.t('Articles by size and color, size exchange', 'سائز اور رنگ وار آرٹیکل، سائز تبدیلی'),
         Business.mobile => Loc.t('IMEI stock, used phones, repairing, JazzCash / load', 'IMEI اسٹاک، پرانے فون، ریپیئرنگ، جیز کیش / لوڈ'),
         Business.pharmacy => Loc.t('Batch, expiry, formula search, prescriptions', 'بیچ، ایکسپائری، فارمولا سرچ، نسخہ'),

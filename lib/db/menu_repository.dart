@@ -118,7 +118,7 @@ class MenuRepository {
     final rows = await (await _db).rawQuery(
         'SELECT p.*, f.section AS fmSection, f.halfPrice AS fmHalf FROM products p LEFT JOIN fm_menu f ON f.barcode = p.barcode '
         // Hardware ka maal (Items & Sizes) counter ke menu mein nahi.
-        "WHERE p.searchTag IS NULL OR NOT (${[for (final t in const ['hw', 'ag', 'cloth', 'shoe', 'mob']) "p.searchTag LIKE '$t|%'"].join(' OR ')}) "
+        "WHERE p.searchTag IS NULL OR NOT (${[for (final t in const ['hw', 'ag', 'cloth', 'shoe', 'grm', 'mob']) "p.searchTag LIKE '$t|%'"].join(' OR ')}) "
         'ORDER BY CASE WHEN f.sortNo IS NULL THEN 1 ELSE 0 END, f.sortNo, p.name COLLATE NOCASE');
     return rows.map((r) {
       final p = Product.fromMap(r);

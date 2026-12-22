@@ -6,6 +6,7 @@ import '../db/shoe_repository.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
@@ -185,7 +186,7 @@ class _ShoeExchangeScreenState extends State<ShoeExchangeScreen> {
         if (_sales.isEmpty)
           Padding(
             padding: const EdgeInsets.all(20),
-            child: Text(Loc.t('No shoe bill found.', 'جوتوں کا کوئی بل نہیں ملا۔'),
+            child: Text(SizedKind.t('No shoe bill found.', 'جوتوں کا کوئی بل نہیں ملا۔'),
                 textAlign: TextAlign.center, style: TextStyle(color: p.textMuted)),
           ),
         for (final s in _sales)
@@ -233,7 +234,7 @@ class _ShoeExchangeScreenState extends State<ShoeExchangeScreen> {
                 }),
             child: Text(Loc.t('Change', 'بدلیں'))),
       ]),
-      _title(p, '2', Loc.t('Which pair is coming back?', 'کون سا جوڑا واپس آ رہا ہے؟')),
+      _title(p, '2', SizedKind.t('Which pair is coming back?', 'کون سا جوڑا واپس آ رہا ہے؟')),
       for (final i in _items)
         Card(
           elevation: 0,
@@ -285,7 +286,7 @@ class _ShoeExchangeScreenState extends State<ShoeExchangeScreen> {
     final label = [
       if (showArticle) v.article,
       if (v.color.isNotEmpty) v.color,
-      '#${v.size}',
+      SizedKind.current.sizeLabel(v.size),
     ].join(' ');
     return ChoiceChip(
       selected: sel,

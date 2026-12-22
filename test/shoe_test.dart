@@ -1,5 +1,6 @@
 import 'package:ah_developer_kiryana_store/models/product.dart';
 import 'package:ah_developer_kiryana_store/models/shoe.dart';
+import 'package:ah_developer_kiryana_store/models/sized_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Product _p(String code, String article, String color, String size,
@@ -62,12 +63,12 @@ void main() {
       expect(parseSizes('S, M, 8'), ['8', 'M', 'S']);
       expect(parseSizes(''), isEmpty);
       // Bachon ke size presets
-      for (final v in shoeSizePresets.values) {
+      for (final v in SizedKind.shoe.sizePresets.values) {
         expect(parseSizes(v), isNotEmpty);
       }
-      expect(parseSizes(shoeSizePresets['Kids 1–5']!), ['1', '2', '3', '4', '5']);
-      expect(parseSizes(shoeSizePresets['Kids 11–13']!), ['11', '12', '13']);
-      expect(parseSizes(shoeSizePresets['Kids 22–39']!).length, 18);
+      expect(parseSizes(SizedKind.shoe.sizePresets['Kids 1–5']!), ['1', '2', '3', '4', '5']);
+      expect(parseSizes(SizedKind.shoe.sizePresets['Kids 11–13']!), ['11', '12', '13']);
+      expect(parseSizes(SizedKind.shoe.sizePresets['Kids 22–39']!).length, 18);
     });
 
     test('parseColors trims, capitalises, de-duplicates', () {

@@ -1,13 +1,14 @@
 # Hanna Business (Flutter) — Hanna Solutions
 
-Ek app, kai karobar: shuru mein karobar chunein (Hardware, Cloth, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Bakery, Food Point, Milk Shop, Food + Milk), sirf usi ke hisse nazar aate hain. Android + Windows. Hanna Software Series ki **alag app**:
+Ek app, kai karobar: shuru mein karobar chunein (Hardware, Cloth, Garments, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Bakery, Food Point, Milk Shop, Food + Milk), sirf usi ke hisse nazar aate hain. Android + Windows. Hanna Software Series ki **alag app**:
 Android / iOS `com.hannasolutions.business`, Windows data `%APPDATA%\Hanna Solutions\Hanna Business`,
 installer `HannaBusiness-Setup-<version>.exe` (apna AppId). Series ki baqi apps ke saath ek hi phone / PC par chal sakti hai.
 
 ## Modules
 - **Karobar ka chunao:** `lib/services/business_type.dart` (setting `business_type`), screen `business_pick_screen.dart`. Naya karobar yahin se juta hai. Database sab ka ek hai.
 - **Hardware:** item + size ka stock, quotation, thekedar ki sites, mistri commission, company rate update, sariya wazan, barcode sticker.
-- **Cloth, Shoe, Mobile, Pharmacy, Agri:** har ek ke button, report aur dashboard ek hi file mein: `lib/screens/biz_kit.dart`.
+- **Garments aur Shoe** ka engine ek hai (article x rang x size); farq `lib/models/sized_kind.dart` mein.
+- **Cloth, Garments, Shoe, Mobile, Pharmacy, Agri:** har ek ke button, report aur dashboard ek hi file mein: `lib/screens/biz_kit.dart`.
 - **Bakery:** counter, cake orders, recipes, aaj banaya, wastage.
 - **Counter:** button wala tez bill, poori / aadhi plate, tol ya rupay se doodh.
 - **Ghar ka doodh:** subah / shaam delivery, naagha, mahine ka bill, WhatsApp / print.

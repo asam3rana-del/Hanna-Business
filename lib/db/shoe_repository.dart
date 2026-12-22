@@ -2,6 +2,7 @@ import '../models/category_unit.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../services/session.dart';
 import '../sync/device_tag.dart';
 import 'app_database.dart';
@@ -162,7 +163,7 @@ class ShoeRepository {
           stock: qty,
           openingStock: qty,
           reorderLevel: d.reorderLevel,
-          unit: 'pair',
+          unit: SizedKind.current.unit,
           searchTag: ShoeTag.build(
               article: d.article, color: color, size: size, gender: d.gender, brand: d.brand),
         );
@@ -346,7 +347,7 @@ class ShoeRepository {
     final q = query.trim();
     final rows = await db.rawQuery(
       'SELECT s.* FROM sales s WHERE s.status != \'returned\' '
-      "AND EXISTS (SELECT 1 FROM sale_items si WHERE si.invoice = s.invoice AND si.barcode LIKE 'S%') "
+      "AND EXISTS (SELECT 1 FROM sale_items si WHERE si.invoice = s.invoice AND si.barcode LIKE '$_letter%') "
       '${q.isEmpty ? '' : 'AND s.invoice LIKE ? '}'
       'ORDER BY s.createdAt DESC LIMIT ?',
       [if (q.isNotEmpty) '%$q%', limit],
@@ -401,13 +402,13 @@ class ShoeRepository {
     final sold = {
       for (final r in await db.rawQuery(
           "SELECT si.barcode AS b, MAX(s.createdAt) AS t FROM sale_items si JOIN sales s ON s.invoice = si.invoice "
-          "WHERE s.status != 'returned' AND si.barcode LIKE 'S%' GROUP BY si.barcode"))
+          "WHERE s.status != 'returned' AND si.barcode LIKE '$_letter%' GROUP BY si.barcode"))
         '${r['b']}': (r['t'] as num?)?.toInt() ?? 0,
     };
     final bought = {
       for (final r in await db.rawQuery(
           "SELECT pi.barcode AS b, MAX(p.createdAt) AS t FROM purchase_items pi JOIN purchases p ON p.billNo = pi.billNo "
-          "WHERE p.status != 'deleted' AND pi.barcode LIKE 'S%' GROUP BY pi.barcode"))
+          "WHERE p.status != 'deleted' AND pi.barcode LIKE '$_letter%' GROUP BY pi.barcode"))
         '${r['b']}': (r['t'] as num?)?.toInt() ?? 0,
     };
     DateTime? at(int? ms) => (ms == null || ms <= 0) ? null : DateTime.fromMillisecondsSinceEpoch(ms);
@@ -477,7 +478,7 @@ class ShoeRepository {
     final rows = await db.rawQuery(
       'SELECT si.barcode AS barcode, SUM(si.qty) AS q, SUM(si.amount) AS amt FROM sale_items si '
       'JOIN sales s ON s.invoice = si.invoice '
-      "WHERE s.status != 'returned' AND s.createdAt >= ? AND si.barcode LIKE 'S%' GROUP BY si.barcode",
+      "WHERE s.status != 'returned' AND s.createdAt >= ? AND si.barcode LIKE '$_letter%' GROUP BY si.barcode",
       [from],
     );
     final byCode = {for (final v in await variants()) v.product.barcode: v};
@@ -498,7 +499,8 @@ class ShoeRepository {
 
   /// Is device ke barcode: `S` + device tag (4 akhsar) + 5 hindse ginti — jaise `S7F3A00012`.
   /// Har phone ka apna tag, is liye do phone ek hi waqt article banayein to bhi barcode nahi takrate.
-  static String get _prefix => 'S${DeviceTag.current}';
+  static String get _prefix => '$_letter${DeviceTag.current}';
+  static String get _letter => SizedKind.current.letter;
 
   String _code(int n) => '$_prefix${n.toString().padLeft(5, '0')}';
 

@@ -1,4 +1,5 @@
 import 'product.dart';
+import 'sized_kind.dart';
 
 /// Shoe article ki maloomat product ke `searchTag` mein:
 /// `shoe|<article>|<color>|<size>|<gender>|<brand>` — aur purane stock par Sale lagi ho to aakhir mein
@@ -6,7 +7,7 @@ import 'product.dart';
 /// (search mein article / color / brand likhne se bhi item mil jata hai). `|` naam mein nahi aa sakta.
 class ShoeTag {
   ShoeTag._();
-  static const prefix = 'shoe|';
+  static String get prefix => SizedKind.current.prefix; // shoe| ya grm| (garments)
 
   static String _clean(String s) => s.replaceAll('|', '/').trim();
 
@@ -19,7 +20,7 @@ class ShoeTag {
     double regularPrice = 0,
   }) =>
       [
-        prefix.substring(0, 4),
+        SizedKind.current.tag,
         _clean(article),
         _clean(color),
         _clean(size),
@@ -43,36 +44,13 @@ class ShoeTag {
   }
 }
 
-/// Gents / Ladies / Kids / Unisex (tag mein angrezi lafz, screen par dono zabanein).
+/// Kis ke liye (Gents / Ladies / Kids ...): tag mein angrezi lafz, screen par dono zabanein.
 class ShoeGender {
   ShoeGender._();
   static const gents = 'Gents';
-  static const ladies = 'Ladies';
-  static const kids = 'Kids';
-  static const unisex = 'Unisex';
-  static const all = [gents, ladies, kids, unisex];
-
-  static String urdu(String g) => switch (g) {
-        gents => 'جینٹس',
-        ladies => 'لیڈیز',
-        kids => 'بچے',
-        unisex => 'سب کے لیے',
-        _ => g,
-      };
+  static List<String> get all => SizedKind.current.genders.keys.toList();
+  static String urdu(String g) => SizedKind.current.genders[g] ?? g;
 }
-
-/// Aam size runs (ek tap mein bhar jayein).
-const shoeSizePresets = <String, String>{
-  'Gents 6–11': '6,7,8,9,10,11',
-  'Gents 39–44': '39,40,41,42,43,44',
-  'Ladies 3–8': '3,4,5,6,7,8',
-  'Ladies 36–41': '36,37,38,39,40,41',
-  'Kids 1–5': '1,2,3,4,5',
-  'Kids 8–13': '8,9,10,11,12,13',
-  'Kids 11–13': '11,12,13',
-  'Kids 22–39': '22-39',
-  'Kids 26–35': '26,27,28,29,30,31,32,33,34,35',
-};
 
 /// Aam rang (ek tap mein jodein / hatayein) — naam angrezi (tag aur bill par), screen par Urdu bhi.
 const shoeColorPresets = <String, String>{
@@ -113,7 +91,8 @@ List<String> parseSizes(String input) {
         continue;
       }
     }
-    out.add(part.replaceAll('|', '/'));
+    final clean = part.replaceAll('|', '/');
+    out.addAll(SizedKind.current.isGarments ? garmentSizes(clean) : [clean]);
   }
   final seen = <String>{};
   final uniq = [for (final s in out) if (seen.add(s.toLowerCase())) s];
@@ -136,6 +115,7 @@ List<String> parseColors(String input) {
 
 /// Size tarteeb: number ho to number ki tarah (6 < 6.5 < 10), warna harfon se.
 int compareSizes(String a, String b) {
+  if (SizedKind.current.isGarments) return compareGarmentSizes(a, b);
   final x = double.tryParse(a), y = double.tryParse(b);
   if (x != null && y != null) return x.compareTo(y);
   if (x != null) return -1;
@@ -143,9 +123,10 @@ int compareSizes(String a, String b) {
   return a.toLowerCase().compareTo(b.toLowerCase());
 }
 
-/// Product ka naam (bill / search par): "Bata 821 Black #8". Color na ho to "Bata 821 #8".
+/// Product ka naam (bill / search par): "Bata 821 Black #8". Color na ho to "Bata 821 #8". Garments: "102 Polo Black (XL)".
 String shoeVariantName(String article, String color, String size) =>
-    [article.trim(), if (color.trim().isNotEmpty) color.trim(), '#${size.trim()}'].join(' ');
+    [article.trim(), if (color.trim().isNotEmpty) color.trim(), SizedKind.current.isGarments ? '(${size.trim()})' : '#${size.trim()}']
+        .join(' ');
 
 class ShoeVariant {
   const ShoeVariant({

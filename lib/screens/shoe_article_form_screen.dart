@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
@@ -19,7 +20,7 @@ class ShoeArticleFormScreen extends StatefulWidget {
   State<ShoeArticleFormScreen> createState() => _ShoeArticleFormScreenState();
 }
 
-const _categories = ['Joggers', 'Formal', 'Casual', 'Sandal', 'Chappal', 'Sneakers', 'School', 'Peshawari', 'Khussa', 'Slippers'];
+List<String> get _categories => SizedKind.current.categories;
 
 class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
   final _article = TextEditingController();
@@ -110,7 +111,7 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
     } else if (article.isEmpty) {
       err = Loc.t('Enter article name / number', 'آرٹیکل کا نام / نمبر لکھیں');
     } else if (sizes.isEmpty) {
-      err = Loc.t('Enter sizes (e.g. 6-11)', 'سائز لکھیں (جیسے 6-11)');
+      err = SizedKind.current.isGarments ? Loc.t('Enter sizes (e.g. S-XL)', 'سائز لکھیں (جیسے S-XL)') : Loc.t('Enter sizes (e.g. 6-11)', 'سائز لکھیں (جیسے 6-11)');
     } else if (_num(_sale) <= 0) {
       err = Loc.t('Enter sale price', 'سیل ریٹ لکھیں');
     } else if (_colorList.length * sizes.length > 300) {
@@ -181,7 +182,7 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(made == 0
             ? Loc.t('Nothing new — all these sizes already exist', 'کچھ نیا نہیں — یہ سب سائز پہلے سے ہیں')
-            : Loc.t('$made size/color items saved • ${pairs.round()} pairs opening stock',
+            : SizedKind.t('$made size/color items saved • ${pairs.round()} pairs opening stock',
                 '$made سائز/رنگ محفوظ • ${pairs.round()} جوڑے اوپننگ سٹاک')),
       ));
       Navigator.of(context).pop(true);
@@ -247,7 +248,7 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
                   controller: _article,
                   enabled: !editing,
                   textCapitalization: TextCapitalization.words,
-                  decoration: _dec(p, Loc.t('Article no. / name *', 'آرٹیکل نمبر / نام *'), hint: 'e.g. 821 Oxford'),
+                  decoration: _dec(p, Loc.t('Article no. / name *', 'آرٹیکل نمبر / نام *'), hint: SizedKind.current.articleHint),
                 ),
               ),
               const SizedBox(width: 10),
@@ -257,7 +258,7 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
                   controller: _brand,
                   enabled: !editing,
                   textCapitalization: TextCapitalization.words,
-                  decoration: _dec(p, Loc.t('Brand', 'برانڈ'), hint: 'Bata, Servis…'),
+                  decoration: _dec(p, Loc.t('Brand', 'برانڈ'), hint: SizedKind.current.brandHint),
                 ),
               ),
             ]),
@@ -309,12 +310,12 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
             const SizedBox(height: 10),
             TextField(
               controller: _sizes,
-              decoration: _dec(p, Loc.t('Sizes *', 'سائز *'), hint: '6-11   or   39-44   or   6, 6.5, 7'),
+              decoration: _dec(p, Loc.t('Sizes *', 'سائز *'), hint: SizedKind.current.sizeHint),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 4, children: [
-              for (final e in shoeSizePresets.entries)
+              for (final e in SizedKind.current.sizePresets.entries)
                 ActionChip(
                   label: Text(e.key, style: const TextStyle(fontSize: 12)),
                   visualDensity: VisualDensity.compact,
@@ -324,19 +325,19 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
                   }),
                 ),
             ]),
-            _section(p, Loc.t('Rate (per pair)', 'ریٹ (فی جوڑا)')),
+            _section(p, SizedKind.t('Rate (per pair)', 'ریٹ (فی جوڑا)')),
             Row(children: [
               Expanded(child: _numField(p, _cost, Loc.t('Cost', 'لاگت'))),
               const SizedBox(width: 10),
               Expanded(child: _numField(p, _sale, Loc.t('Sale price *', 'سیل ریٹ *'))),
             ]),
             const SizedBox(height: 10),
-            _numField(p, _reorder, Loc.t('Low alert at (pairs)', 'کم ہونے کی وارننگ (جوڑے)')),
-            _section(p, Loc.t('Opening stock (pairs)', 'اوپننگ سٹاک (جوڑے)')),
+            _numField(p, _reorder, SizedKind.t('Low alert at (pairs)', 'کم ہونے کی وارننگ (جوڑے)')),
+            _section(p, SizedKind.t('Opening stock (pairs)', 'اوپننگ سٹاک (جوڑے)')),
             _grid(p),
             const SizedBox(height: 8),
             Text(
-              Loc.t('Only the sizes where you enter pairs are saved (empty boxes are skipped). If you leave all boxes empty, every size is saved with 0 stock. Each size/color gets its own barcode. More sizes later: Purchase > By article > + Size.',
+              SizedKind.t('Only the sizes where you enter pairs are saved (empty boxes are skipped). If you leave all boxes empty, every size is saved with 0 stock. Each size/color gets its own barcode. More sizes later: Purchase > By article > + Size.',
                   'صرف وہی سائز بنیں گے جن میں جوڑے لکھے (خالی خانے چھوڑ دیے جائیں گے)۔ سب خانے خالی ہوں تو سارے سائز 0 سٹاک کے ساتھ بنیں گے۔ ہر سائز/رنگ کا اپنا بارکوڈ۔ بعد میں نیا سائز: خریداری > By article > + سائز۔'),
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),

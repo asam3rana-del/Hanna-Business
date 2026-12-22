@@ -22,9 +22,10 @@ class Business {
   static const agri = 'agri';
   static const cloth = 'cloth';
   static const footwear = 'footwear';
+  static const garments = 'garments';
   static const mobile = 'mobile';
   static const pharmacy = 'pharmacy';
-  static const all = <String>[hardware, cloth, footwear, mobile, pharmacy, agri, bakery, food, milk, foodMilk];
+  static const all = <String>[hardware, cloth, garments, footwear, mobile, pharmacy, agri, bakery, food, milk, foodMilk];
 
   /// '' = abhi chuna nahi gaya.
   static final ValueNotifier<String> notifier = ValueNotifier<String>('');
@@ -37,10 +38,14 @@ class Business {
   static bool get isAgri => current == agri;
   static bool get isMobile => current == mobile;
   static bool get isFootwear => current == footwear;
+  static bool get isGarments => current == garments;
+
+  /// Article x rang x size ka chart (models/sized_kind.dart).
+  static bool get hasSizes => isFootwear || isGarments;
   static bool get isPharmacy => current == pharmacy;
 
-  /// Apni screens screens/biz_kit.dart se (agri, cloth, footwear, mobile, pharmacy).
-  static bool get hasKit => const {agri, cloth, footwear, mobile, pharmacy}.contains(current);
+  /// Apni screens screens/biz_kit.dart se (agri, cloth, garments, footwear, mobile, pharmacy).
+  static bool get hasKit => const {agri, cloth, garments, footwear, mobile, pharmacy}.contains(current);
 
   /// Sale se quotation banti hai.
   static bool get hasQuotes => isHardware || isAgri;
@@ -77,6 +82,7 @@ class Business {
   static String name(String t) => switch (t) {
         hardware => Loc.t('Hardware Store', 'ہارڈویئر اسٹور'),
         cloth => Loc.t('Cloth Shop', 'کپڑے کی دکان'),
+        garments => Loc.t('Garments Shop', 'گارمنٹس کی دکان'),
         footwear => Loc.t('Shoe Shop', 'جوتوں کی دکان'),
         mobile => Loc.t('Mobile Shop', 'موبائل شاپ'),
         pharmacy => Loc.t('Pharmacy', 'فارمیسی'),

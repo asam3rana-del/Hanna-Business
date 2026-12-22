@@ -1,7 +1,7 @@
 # Hanna Business — istemal ka tareeqa
 
 ## Shuru
-1. App kholte hi **What is your business?** — Hardware, Cloth, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Bakery, Food Point, Milk Shop ya Food + Milk. Start dabayein.
+1. App kholte hi **What is your business?** — Hardware, Cloth, Garments, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Bakery, Food Point, Milk Shop ya Food + Milk. Start dabayein.
 2. Us ke baad sirf usi karobar ke button, reports aur settings nazar aate hain.
 3. Badalna ho: Settings › **Business type** (sirf Admin). Kuch mitta nahi: pehle karobar ka maal, bill aur khata mehfooz rehta hai.
 4. Settings mein dukaan ka naam, phone aur **apni** payment maloomat (JazzCash / Raast). Yahi PDF bill par chhapti hai.
@@ -15,6 +15,12 @@
 
 ## Cloth Shop
 - **Unstitched Suits** (design aur rang), **Than / Gaz Kapra** (gaz ya meter mein bikta hai), **Cloth Stock** (kaunse rang mangwane hain), **Suit Exchange**.
+
+## Garments Shop (ready-made)
+- **Garment Articles › New Article:** article, brand, kis ke liye (Gents / Ladies / Boys / Girls / Baby), qism, rang aur size. `S-XXL` likhne se beech ke sab size khud aa jate hain; kamar, collar, bachon ke saal / mahine ke button bhi hain. Har rang aur size ka apna barcode aur stock.
+- **Purchase › By article:** poora chart ek dafa. Maal set mein aaye to **Fill by set** (maslan S1 M2 L2 XL1, 3 set) sab khane khud bhar deta hai.
+- **Size Stock:** kaunse size mangwane hain, kaunsa size zyada bikta hai. **Season Sale & Profit:** purana stock, % ki sale lagana aur khatam karna, article ka munafa.
+- **Size Exchange:** bill number se piece wapas, doosra size ya rang, farq khud nikalta hai. **Barcode Stickers.**
 
 ## Shoe Shop
 - **Shoe Articles:** ek article, rang aur size ka chart. Purchase mein **By article** se poora chart ek dafa.

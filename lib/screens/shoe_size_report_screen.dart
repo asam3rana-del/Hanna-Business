@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
+import '../models/sized_kind.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
 import 'shoe_article_screen.dart';
@@ -61,7 +62,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
             indicatorColor: Colors.white,
             tabs: [
               Tab(text: Loc.t('To order', 'منگوانا ہے')),
-              Tab(text: Loc.t('Pairs by size', 'سائز وار جوڑے')),
+              Tab(text: SizedKind.t('Pairs by size', 'سائز وار جوڑے')),
               Tab(text: Loc.t('Best sellers', 'زیادہ بکنے والے')),
             ],
           ),
@@ -145,7 +146,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
   Widget _chip(AppPalette p, ShoeVariant v) {
     final out = v.stock <= 0;
     final c = out ? p.red : p.amber;
-    final label = [if (v.color.isNotEmpty) v.color, '#${v.size}', if (!out) '(${v.stock.round()})'].join(' ');
+    final label = [if (v.color.isNotEmpty) v.color, SizedKind.current.sizeLabel(v.size), if (!out) '(${v.stock.round()})'].join(' ');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -160,7 +161,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
   Widget _bySize(AppPalette p, List<ShoeVariant> all) {
     final m = pairsBySize(all, gender: _gender);
     if (m.isEmpty) {
-      return Center(child: Text(Loc.t('No shoe articles yet', 'ابھی کوئی آرٹیکل نہیں'), style: TextStyle(color: p.textMuted)));
+      return Center(child: Text(SizedKind.t('No shoe articles yet', 'ابھی کوئی آرٹیکل نہیں'), style: TextStyle(color: p.textMuted)));
     }
     final max = m.values.fold(0.0, (a, b) => b > a ? b : a);
     return RefreshIndicator(
@@ -172,7 +173,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
             child: Row(children: [
               SizedBox(
                 width: 54,
-                child: Text('#${e.key}', style: TextStyle(fontWeight: FontWeight.w900, color: p.textDark)),
+                child: Text(SizedKind.current.sizeLabel(e.key), style: TextStyle(fontWeight: FontWeight.w900, color: p.textDark)),
               ),
               Expanded(
                 child: ClipRRect(
@@ -187,7 +188,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
               ),
               SizedBox(
                 width: 64,
-                child: Text('${e.value.round()} ${Loc.t('pr', 'جوڑے')}',
+                child: Text('${e.value.round()} ${SizedKind.t('pr', 'جوڑے')}',
                     textAlign: TextAlign.end,
                     style: TextStyle(fontWeight: FontWeight.w800, color: e.value <= 0 ? p.red : p.textDark)),
               ),
@@ -201,7 +202,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
     final list = _sales.where((x) => _gender.isEmpty || x.variant.gender == _gender).toList();
     if (list.isEmpty) {
       return Center(
-          child: Text(Loc.t('No shoe sales in the last 30 days', 'پچھلے 30 دن میں جوتوں کی کوئی سیل نہیں'),
+          child: Text(SizedKind.t('No shoe sales in the last 30 days', 'پچھلے 30 دن میں جوتوں کی کوئی سیل نہیں'),
               style: TextStyle(color: p.textMuted)));
     }
     // Article war jama
@@ -219,7 +220,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.fromLTRB(12, 6, 12, 24), children: [
-        Text(Loc.t('Last 30 days • pairs sold by size', 'پچھلے 30 دن • سائز وار بکے جوڑے'),
+        Text(SizedKind.t('Last 30 days • pairs sold by size', 'پچھلے 30 دن • سائز وار بکے جوڑے'),
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.textMuted)),
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
@@ -227,7 +228,7 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(color: p.cardWhite, borderRadius: BorderRadius.circular(10), border: Border.all(color: p.border)),
-              child: Text('#$s  •  ${bySize[s]!.round()}', style: TextStyle(fontWeight: FontWeight.w800, color: p.textDark)),
+              child: Text('${SizedKind.current.sizeLabel(s)}  •  ${bySize[s]!.round()}', style: TextStyle(fontWeight: FontWeight.w800, color: p.textDark)),
             ),
         ]),
         const SizedBox(height: 14),
@@ -248,11 +249,11 @@ class _ShoeSizeReportScreenState extends State<ShoeSizeReportScreen> {
               subtitle: Text(
                 (group.toList()..sort((a, b) => b.pairs.compareTo(a.pairs)))
                     .take(6)
-                    .map((x) => '${x.variant.color.isEmpty ? '' : '${x.variant.color} '}#${x.variant.size}: ${x.pairs.round()}')
+                    .map((x) => '${x.variant.color.isEmpty ? '' : '${x.variant.color} '}${SizedKind.current.sizeLabel(x.variant.size)}: ${x.pairs.round()}')
                     .join('   '),
               ),
               trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text('${group.fold(0.0, (s, x) => s + x.pairs).round()} ${Loc.t('pairs', 'جوڑے')}',
+                Text('${group.fold(0.0, (s, x) => s + x.pairs).round()} ${SizedKind.t('pairs', 'جوڑے')}',
                     style: TextStyle(fontWeight: FontWeight.w900, color: p.teal)),
                 Text('Rs ${group.fold(0.0, (s, x) => s + x.amount).round()}', style: TextStyle(fontSize: 12, color: p.textMuted)),
               ]),

@@ -12,6 +12,7 @@ import '../db/shoe_repository.dart';
 import '../db/wallet_repository.dart';
 import '../models/cloth.dart';
 import '../models/repair.dart';
+import '../models/sized_kind.dart';
 import '../services/business_type.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
@@ -49,7 +50,7 @@ import 'shoe_old_stock_screen.dart';
 import 'shoe_size_report_screen.dart';
 import 'wallet_screen.dart';
 
-/// Agri, cloth, mobile, footwear aur pharmacy ke apne hisse — EK jagah. Dashboard ke button, PC ka sidebar, Settings
+/// Agri, cloth, garments, mobile, footwear aur pharmacy ke apne hisse — EK jagah. Dashboard ke button, PC ka sidebar, Settings
 /// ki list aur Reports sab yahin se bante hain. (Hardware aur counter wale karobar seedha un screens mein hain.)
 ///
 /// Naya karobar: services/business_type.dart mein naam, yahan [bizLinks] + [loadBizDash] mein us ka hissa.
@@ -114,6 +115,19 @@ List<BizLink> bizLinks() {
         if (admin)
           BizLink('cloth_exchange', 'Suit Exchange', 'سوٹ تبدیلی', 'Return a suit, give another color',
               'سوٹ واپس، دوسرا رنگ دیں', Icons.swap_horiz, BizTone.teal, () => const ClothExchangeScreen()),
+        stickers,
+      ];
+    case Business.garments:
+      return [
+        BizLink('garments', 'Garment Articles', 'گارمنٹس آرٹیکل', 'Sizes, colors & stock chart', 'سائز، رنگ اور سٹاک چارٹ',
+            Icons.checkroom_outlined, BizTone.pink, () => const ShoeArticlesScreen()),
+        BizLink('garment_sizes', 'Size Stock', 'سائز سٹاک', 'Sizes to order, best sellers', 'منگوانے والے سائز، زیادہ بکنے والے',
+            Icons.straighten, BizTone.amber, () => const ShoeSizeReportScreen(), report: true),
+        BizLink('garment_old', 'Season Sale & Profit', 'سیزن سیل اور منافع', 'Old stock, sale offers', 'پرانا سٹاک، سیل آفر',
+            Icons.sell_outlined, BizTone.coral, () => const ShoeOldStockScreen(), report: true),
+        if (admin)
+          BizLink('garment_exchange', 'Size Exchange', 'سائز تبدیلی', 'Return a piece, give another size', 'پیس واپس، دوسرا سائز دیں',
+              Icons.swap_horiz, BizTone.teal, () => const ShoeExchangeScreen()),
         stickers,
       ];
     case Business.footwear:
@@ -182,6 +196,11 @@ List<BizPill> bizPills() {
         if (admin) BizPill('New Design', 'نیا ڈیزائن', Icons.add_box_outlined, () => const ClothArticleFormScreen(), outlined: false),
         BizPill('Stickers', 'اسٹیکر', Icons.qr_code_2, () => const LabelPrintScreen()),
         BizPill('Stock', 'سٹاک', Icons.assessment_outlined, () => const ClothStockReportScreen()),
+      ],
+    Business.garments => [
+        if (admin) BizPill('New Article', 'نیا آرٹیکل', Icons.add_box_outlined, () => const ShoeArticleFormScreen(), outlined: false),
+        BizPill('Stickers', 'اسٹیکر', Icons.qr_code_2, () => const LabelPrintScreen()),
+        BizPill('Sizes', 'سائز', Icons.straighten, () => const ShoeSizeReportScreen()),
       ],
     Business.footwear => [
         if (admin) BizPill('New Article', 'نیا آرٹیکل', Icons.add_box_outlined, () => const ShoeArticleFormScreen(), outlined: false),
@@ -357,7 +376,7 @@ Future<BizDash?> loadBizDash() async {
         ],
         badges: {'cloth_stock': out},
       );
-    case Business.footwear:
+    case Business.garments || Business.footwear:
       final list = await ShoeRepository.instance.articles();
       final need = list.where((a) => a.outOfStock.isNotEmpty || a.low.isNotEmpty).toList()
         ..sort((a, b) => b.outOfStock.length.compareTo(a.outOfStock.length));
@@ -365,9 +384,9 @@ Future<BizDash?> loadBizDash() async {
       final pairs = _n(list.fold(0.0, (a, x) => a + x.totalPairs));
       final finished = Loc.t('Sizes finished', 'ختم سائز');
       return BizDash(
-        figures: [(pairs, Loc.t('Pairs in stock', 'سٹاک میں جوڑے')), ('$out', finished)],
+        figures: [(pairs, SizedKind.t('Pairs in stock', 'سٹاک میں جوڑے')), ('$out', finished)],
         kpis: [
-          BizKpi(Icons.grid_view_outlined, Loc.t('Pairs in stock', 'سٹاک میں جوڑے'), pairs, BizTone.pink, () => const ShoeArticlesScreen(),
+          BizKpi(Icons.grid_view_outlined, SizedKind.t('Pairs in stock', 'سٹاک میں جوڑے'), pairs, BizTone.pink, () => const ShoeArticlesScreen(),
               hint: Loc.t('${list.length} articles', '${list.length} آرٹیکل')),
           if (am)
             BizKpi(Icons.inventory_2_outlined, stockLabel(), _rs(list.fold(0.0, (a, x) => a + x.stockValue)), BizTone.amber,
@@ -384,9 +403,9 @@ Future<BizDash?> loadBizDash() async {
           for (final a in need)
             _restock(a.title, a.outOfStock.map((v) => '${v.color} ${v.size}'.trim()), a.low.map((v) => '${v.color} ${v.size}'.trim()),
                 Loc.t('${a.variants.length} sizes', '${a.variants.length} سائز'),
-                Loc.t('${_n(a.totalPairs)} pairs', '${_n(a.totalPairs)} جوڑے'), () => ShoeArticleScreen(articleKey: a.key)),
+                SizedKind.t('${_n(a.totalPairs)} pairs', '${_n(a.totalPairs)} جوڑے'), () => ShoeArticleScreen(articleKey: a.key)),
         ],
-        badges: {'shoes': out},
+        badges: {Business.isGarments ? 'garments' : 'shoes': out},
       );
     case Business.mobile:
       final m = MobileRepository.instance;
