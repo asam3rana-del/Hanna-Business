@@ -1,9 +1,12 @@
+import 'dart:io' show Platform;
+
 import '../utils/loc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../db/app_database.dart';
 import '../services/demo_mode.dart';
+import 'clock_check.dart';
 import 'cloud_config_store.dart';
 import 'sync_queue_dao.dart';
 import 'sync_types.dart';
@@ -32,7 +35,7 @@ class SyncRepository {
 
   /// "Cloud set up hai?" — default: custom config ya build ka default Firebase app. Tests badalte hain.
   static Future<bool> Function() isCloudReady =
-      () async => (await CloudConfigStore.firebaseApp()) != null;
+      CloudConfigStore.cloudReady;
 
   /// Pull ke baad ka safai kaam (Kotlin `SyncQueueHelper.mergeOwnDuplicateExpenses(db)`); SyncQueueHelper
   /// port hone par yahan jurega. Kabhi sync nahi rokta — throw bhi kare to nazar-andaz.
@@ -108,6 +111,12 @@ class SyncRepository {
           pushedCount: 0, failedCount: 0, pulledOk: false, error: 'Sync backend not initialised');
     }
 
+    // Ghadi bahut ghalat => na push na pull (ghalat waqt wale records doosre devices ka hisaab bigaad dete).
+    final clock = await ClockCheck.problem();
+    if (clock != null) {
+      return SyncResult(pushedCount: 0, failedCount: 0, pulledOk: false, error: clock);
+    }
+
     final db = await openDb();
     final queue = SyncQueueDao(db);
 
@@ -176,7 +185,7 @@ class SyncRepository {
     final pullStartedAt = nowMs();
     final PullResult changes;
     try {
-      changes = await api.pull(since).timeout(const Duration(seconds: 90));
+      changes = await api.pull(since).timeout(Duration(seconds: Platform.isWindows ? 240 : 90));
     } on BranchNotConfiguredException catch (e) {
       return SyncResult(
           pushedCount: pushed, failedCount: failed, pulledOk: false, error: pushBlocked ?? e.message);

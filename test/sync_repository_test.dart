@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:ah_developer_kiryana_store/models/misc_entities.dart';
 import 'package:ah_developer_kiryana_store/sync/sync_queue_dao.dart';
+import 'package:ah_developer_kiryana_store/sync/clock_check.dart';
 import 'package:ah_developer_kiryana_store/sync/sync_repository.dart';
 import 'package:ah_developer_kiryana_store/sync/sync_types.dart';
 
@@ -65,6 +66,10 @@ SyncQueueEntry _e(String id, {int at = 1, String type = 'customer', String op = 
         entityType: type, entityId: id, operation: op, payloadJson: '{}', createdAt: at, syncedAt: synced, retryCount: retry);
 
 void main() {
+  setUp(() {
+    ClockCheck.serverNow = () async => null; // network nahi (ghadi check band)
+    ClockCheck.resetForTest();
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
