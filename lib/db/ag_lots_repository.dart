@@ -42,7 +42,7 @@ class AgLotsRepository {
   }
 
   Future<List<AgLot>> _lots() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query('app_settings', where: 'key LIKE ?', whereArgs: ['$_lot%']);
     return [
       for (final r in rows)
@@ -90,7 +90,7 @@ class AgLotsRepository {
   Future<Map<String, AgLotStock>> stock({String? exceptInvoice}) async {
     final lots = await _lots();
     if (lots.isEmpty) return const {};
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final products = {for (final r in await db.query('products')) '${r['barcode']}': Product.fromMap(r)};
     final live = <String, double>{};
     // Sirf wo bill jin par batch likha hai — baqi bikri bina batch wale maal se.
@@ -134,7 +134,7 @@ class AgLotsRepository {
 
   /// Bill save hone ke BAAD: har item ka batch likho (pehle expire hone wala pehle). Bill edit ho to dobara.
   Future<void> allocate(String invoice) async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final s = await stock(exceptInvoice: invoice);
     final old = await _useOf(invoice);
     if (s.isEmpty && old.isEmpty) return;
@@ -160,7 +160,7 @@ class AgLotsRepository {
   }
 
   Future<Map<String, List<AgPick>>> _useOf(String invoice) async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final r = await db.query('app_settings', where: 'key = ?', whereArgs: ['$_use$invoice'], limit: 1);
     return r.isEmpty ? const {} : decodeUse((r.first['value'] as String?) ?? '');
   }
@@ -169,7 +169,7 @@ class AgLotsRepository {
   Future<List<String>> billNotes(String invoice) async {
     final use = await _useOf(invoice);
     if (use.isEmpty) return const [];
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     // Mitaya hua batch bhi: purane bill par wahi likha rahe jo diya gaya tha.
     final lots = {
       for (final r in await db.query('app_settings', where: 'key LIKE ?', whereArgs: ['$_lot%']))
@@ -192,7 +192,7 @@ class AgLotsRepository {
     if (needSmallest.isEmpty) return null;
     final now = DateTime.now();
     final s = await stock();
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     for (final e in needSmallest.entries) {
       if (e.value <= 1e-6) continue;
       final r = await db.query('products', where: 'barcode = ?', whereArgs: [e.key], limit: 1);
@@ -213,7 +213,7 @@ class AgLotsRepository {
 
   /// Expire ho chuka ya [warnDays] mein hone wala maal (batch war), sab se pehle wala upar.
   Future<List<AgExpiryRow>> expiring({int warnDays = agExpiryWarnDays, DateTime? now}) async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final s = await stock();
     final out = <AgExpiryRow>[];
     for (final r in await db.query('products', where: 'stock > 0')) {
