@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -39,9 +41,53 @@ class AppDatabase {
   static String get databaseFileName => DemoMode.dbFileName(_dbName);
 
   Future<Database> get database async {
+    // [atomic] ke andar se seedha database mangna hamesha ke liye atak jata; is se behtar saaf ghalti (sab wapas).
+    if (_scope != null) throw StateError('atomic() ke andar AppDatabase.executor istemal karein');
     if (_db != null && _openFileName != databaseFileName) await close();
     _db ??= await _open();
     return _db!;
+  }
+
+  // ------------------------------------------------------------ ek hi transaction mein kai qadam
+
+  static const Symbol _txnKey = #hannaAtomic;
+  _TxnScope? get _scope {
+    final s = Zone.current[_txnKey] as _TxnScope?;
+    return s == null || s.done ? null : s;
+  }
+
+  /// [atomic] ke andar chalti transaction, warna aam database. (Andar se seedha [database] mangna mana hai.)
+  Future<DatabaseExecutor> get executor async => _scope?.txn ?? await database;
+
+  /// Saare qadam ya to poore, ya koi bhi nahi. Andar bulaye gaye [atomic] isi transaction mein shamil ho jate hain,
+  /// is liye wapsi + naya bill jaise do kaam ek saath mehfooz hote hain. Andar ki ghalti ko pakar kar dabana mana hai:
+  /// wo bahar tak jaye tab hi sab wapas hota hai.
+  Future<T> atomic<T>(Future<T> Function(Transaction txn) action) async {
+    final outer = _scope;
+    if (outer != null) return action(outer.txn);
+    final db = await database;
+    final later = <String, Future<void> Function()>{};
+    final result = await db.transaction((txn) async {
+      final scope = _TxnScope(txn, later);
+      try {
+        return await runZoned(() => action(txn), zoneValues: {_txnKey: scope});
+      } finally {
+        scope.done = true;
+      }
+    });
+    for (final f in later.values) {
+      try {
+        await f();
+      } catch (_) {} // data mehfooz ho chuka; list taaza na ho sakna ghalti nahi
+    }
+    return result;
+  }
+
+  /// List taaza karna / audit: transaction ke BAAD (ek [key] ek hi dafa). Transaction na ho to foran.
+  Future<void> afterCommit(String key, Future<void> Function() f) async {
+    final s = _scope;
+    if (s == null) return f();
+    s.later[key] = f;
   }
 
   /// Live DB file ka poora path (file abhi bani na ho tab bhi).
@@ -945,4 +991,11 @@ class AppDatabase {
       await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
     }
   }
+}
+
+class _TxnScope {
+  _TxnScope(this.txn, this.later);
+  final Transaction txn;
+  final Map<String, Future<void> Function()> later;
+  bool done = false;
 }

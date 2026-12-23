@@ -25,7 +25,7 @@ class HardwareRepository {
   }
 
   Future<List<HwVariant>> variants() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query('products', where: 'searchTag LIKE ?', whereArgs: ['${HwTag.prefix}%']);
     return [
       for (final r in rows)
@@ -54,52 +54,56 @@ class HardwareRepository {
   /// Naya item, ya maujooda item mein naye size. Jo size pehle se hain wo nahi chhere jate.
   /// Wapas: kitne naye size bane.
   Future<int> create(HwItemDraft d) async {
-    _admin();
-    if (d.item.trim().isEmpty) throw ArgumentError('Item ka naam likhein');
-    final same = [for (final v in await variants()) if (v.itemKey == d.key) v];
-    if (same.isNotEmpty && same.first.unit.toLowerCase() != d.unit.toLowerCase()) {
-      throw StateError('"${hwName(d.item, company: d.company)}" pehle se ${same.first.unit} mein hai — '
-          'isi unit mein size shamil karein ya doosra naam rakhein');
-    }
-    final have = {for (final v in same) v.sizeKey};
-    final used = await _allBarcodes();
-    var next = _nextSeq(used);
-    var made = 0;
-    for (final s in d.sizes) {
-      if (!have.add(s.key)) continue;
-      late String code;
-      do {
-        code = '$_prefix${(next++).toString().padLeft(5, '0')}';
-      } while (!used.add(code));
-      await ProductRepository.instance.upsert(d.toProduct(s, code), isNew: true);
-      made++;
-    }
-    return made;
+    return AppDatabase.instance.atomic((_) async {
+      _admin();
+      if (d.item.trim().isEmpty) throw ArgumentError('Item ka naam likhein');
+      final same = [for (final v in await variants()) if (v.itemKey == d.key) v];
+      if (same.isNotEmpty && same.first.unit.toLowerCase() != d.unit.toLowerCase()) {
+        throw StateError('"${hwName(d.item, company: d.company)}" pehle se ${same.first.unit} mein hai — '
+            'isi unit mein size shamil karein ya doosra naam rakhein');
+      }
+      final have = {for (final v in same) v.sizeKey};
+      final used = await _allBarcodes();
+      var next = _nextSeq(used);
+      var made = 0;
+      for (final s in d.sizes) {
+        if (!have.add(s.key)) continue;
+        late String code;
+        do {
+          code = '$_prefix${(next++).toString().padLeft(5, '0')}';
+        } while (!used.add(code));
+        await ProductRepository.instance.upsert(d.toProduct(s, code), isNew: true);
+        made++;
+      }
+      return made;
+    });
   }
 
   /// Item ka naam / company / shoba badlo (har size ka naam aur tag saath). Barcode, stock, rate wahi.
   Future<int> rename(HwItem a, {required String item, String company = '', required String group}) async {
-    _admin();
-    final name = item.trim();
-    if (name.isEmpty) throw ArgumentError('Item ka naam khali nahi ho sakta');
-    final newKey = hwItemKey(name, company);
-    if (newKey != a.key && await this.item(newKey) != null) {
-      throw StateError('"${hwName(name, company: company)}" naam ka item pehle se hai');
-    }
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      // Category agar shobe ke naam par thi to naye shobe ke saath badle; apni rakhi ho to wahi rahe.
-      final auto = cur.category.isEmpty || cur.category == HwGroup.english(a.group);
-      await ProductRepository.instance.upsert(cur.copyWith(
-        name: hwName(name, size: v.size, company: company, shade: v.shade),
-        category: auto ? HwGroup.english(group) : cur.category,
-        searchTag: HwTag.build(item: name, size: v.size, company: company, group: group, shade: v.shade),
-      ));
-      n++;
-    }
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      _admin();
+      final name = item.trim();
+      if (name.isEmpty) throw ArgumentError('Item ka naam khali nahi ho sakta');
+      final newKey = hwItemKey(name, company);
+      if (newKey != a.key && await this.item(newKey) != null) {
+        throw StateError('"${hwName(name, company: company)}" naam ka item pehle se hai');
+      }
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        // Category agar shobe ke naam par thi to naye shobe ke saath badle; apni rakhi ho to wahi rahe.
+        final auto = cur.category.isEmpty || cur.category == HwGroup.english(a.group);
+        await ProductRepository.instance.upsert(cur.copyWith(
+          name: hwName(name, size: v.size, company: company, shade: v.shade),
+          category: auto ? HwGroup.english(group) : cur.category,
+          searchTag: HwTag.build(item: name, size: v.size, company: company, group: group, shade: v.shade),
+        ));
+        n++;
+      }
+      return n;
+    });
   }
 
   /// Rate update ka plan lagao — sab ek transaction mein (adhoora nahi), har product sync queue mein.
@@ -165,7 +169,7 @@ class HardwareRepository {
   }
 
   Future<Set<String>> _allBarcodes() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     return {for (final r in await db.query('products', columns: ['barcode'])) '${r['barcode']}'};
   }
 

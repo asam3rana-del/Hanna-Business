@@ -14,19 +14,17 @@ class ClothExchangeResult {
     required this.newInvoice,
     required this.newTotal,
     required this.onCredit,
-    this.error,
   });
 
   /// Purane item ki wapsi ki qeemat (bill ke discount ke hisaab se).
   final double returnedTotal;
 
-  /// Nayi bill ([newInvoice] null = wapsi ho gayi magar nayi bill nahi bani, [error] dekhein).
-  final String? newInvoice;
+  /// Nayi bill.
+  final String newInvoice;
   final double newTotal;
 
   /// Asal bill udhaar thi to nayi bill bhi usi customer ke khate (udhaar) par.
   final bool onCredit;
-  final String? error;
 
   /// Musbat = customer ne mazeed dena hai, manfi = customer ko wapas dena hai.
   double get difference => newTotal - returnedTotal;
@@ -51,7 +49,7 @@ class ClothRepository {
 
   /// Saare cloth variants (jin products ka tag `cloth|` se shuru).
   Future<List<ClothVariant>> variants() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query('products', where: 'searchTag LIKE ?', whereArgs: ['${ClothTag.prefix}%']);
     return [
       for (final r in rows)
@@ -74,69 +72,73 @@ class ClothRepository {
   /// Naya design: har rang ka product. [opening] = color -> stock (suits ya gaz / meter; khali = 0).
   /// Wapas: kitne naye rang bane (jo pehle se maujood the wo chhor diye).
   Future<int> createArticle(ClothArticleDraft d, {Map<String, double> opening = const {}}) async {
-    final same = [for (final v in await variants()) if (v.articleKey == d.key) v];
-    // Ek design mein suit aur than (gaz) mila nahi sakte — stock / rate ka hisaab bigar jata.
-    if (same.isNotEmpty && same.first.kind != d.kind) {
-      throw StateError(same.first.isFabric
-          ? '"${clothVariantName(d.design, '', brand: d.brand)}" pehle se Than / Gaz design hai — doosra naam rakhein'
-          : '"${clothVariantName(d.design, '', brand: d.brand)}" pehle se Suit design hai — doosra naam rakhein');
-    }
-    final existing = {for (final v in same) v.color.toLowerCase()};
-    final used = await _allBarcodes();
-    var next = _nextSeq(used);
-    var made = 0;
-    for (final color in d.colors) {
-      if (existing.contains(color.toLowerCase())) continue;
-      late String code;
-      do {
-        code = _code(next++);
-      } while (used.contains(code));
-      used.add(code);
-      final qty = opening[color] ?? 0;
-      final p = Product(
-        barcode: code,
-        name: clothVariantName(d.design, color, brand: d.brand),
-        category: d.category.isNotEmpty ? d.category : (d.fabric.isNotEmpty ? d.fabric : ClothKind.english(d.kind)),
-        cost: d.cost,
-        salePrice: d.salePrice,
-        wholesalePrice: d.wholesalePrice,
-        stock: qty,
-        openingStock: qty,
-        reorderLevel: d.reorderLevel,
-        unit: d.productUnit,
-        searchTag: ClothTag.build(
-          design: d.design,
-          color: color,
-          kind: d.kind,
-          brand: d.brand,
-          fabric: d.fabric,
-          pieces: d.isFabric ? '' : d.pieces,
-          thanLength: d.isFabric ? d.thanLength : 0,
-        ),
-      );
-      await ProductRepository.instance.upsert(p, isNew: true);
-      made++;
-    }
-    return made;
+    return AppDatabase.instance.atomic((_) async {
+      final same = [for (final v in await variants()) if (v.articleKey == d.key) v];
+      // Ek design mein suit aur than (gaz) mila nahi sakte — stock / rate ka hisaab bigar jata.
+      if (same.isNotEmpty && same.first.kind != d.kind) {
+        throw StateError(same.first.isFabric
+            ? '"${clothVariantName(d.design, '', brand: d.brand)}" pehle se Than / Gaz design hai — doosra naam rakhein'
+            : '"${clothVariantName(d.design, '', brand: d.brand)}" pehle se Suit design hai — doosra naam rakhein');
+      }
+      final existing = {for (final v in same) v.color.toLowerCase()};
+      final used = await _allBarcodes();
+      var next = _nextSeq(used);
+      var made = 0;
+      for (final color in d.colors) {
+        if (existing.contains(color.toLowerCase())) continue;
+        late String code;
+        do {
+          code = _code(next++);
+        } while (used.contains(code));
+        used.add(code);
+        final qty = opening[color] ?? 0;
+        final p = Product(
+          barcode: code,
+          name: clothVariantName(d.design, color, brand: d.brand),
+          category: d.category.isNotEmpty ? d.category : (d.fabric.isNotEmpty ? d.fabric : ClothKind.english(d.kind)),
+          cost: d.cost,
+          salePrice: d.salePrice,
+          wholesalePrice: d.wholesalePrice,
+          stock: qty,
+          openingStock: qty,
+          reorderLevel: d.reorderLevel,
+          unit: d.productUnit,
+          searchTag: ClothTag.build(
+            design: d.design,
+            color: color,
+            kind: d.kind,
+            brand: d.brand,
+            fabric: d.fabric,
+            pieces: d.isFabric ? '' : d.pieces,
+            thanLength: d.isFabric ? d.thanLength : 0,
+          ),
+        );
+        await ProductRepository.instance.upsert(p, isNew: true);
+        made++;
+      }
+      return made;
+    });
   }
 
   /// Design ke saare rangon ka rate ek saath (0 / null = na badlo).
   Future<int> updatePrices(ClothArticle a,
       {double? cost, double? salePrice, double? wholesalePrice, double? reorderLevel}) async {
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      final next = cur.copyWith(
-        cost: (cost != null && cost > 0) ? cost : cur.cost,
-        salePrice: (salePrice != null && salePrice > 0) ? salePrice : cur.salePrice,
-        wholesalePrice: (wholesalePrice != null && wholesalePrice >= 0) ? wholesalePrice : cur.wholesalePrice,
-        reorderLevel: (reorderLevel != null && reorderLevel >= 0) ? reorderLevel : cur.reorderLevel,
-      );
-      await ProductRepository.instance.upsert(next);
-      n++;
-    }
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        final next = cur.copyWith(
+          cost: (cost != null && cost > 0) ? cost : cur.cost,
+          salePrice: (salePrice != null && salePrice > 0) ? salePrice : cur.salePrice,
+          wholesalePrice: (wholesalePrice != null && wholesalePrice >= 0) ? wholesalePrice : cur.wholesalePrice,
+          reorderLevel: (reorderLevel != null && reorderLevel >= 0) ? reorderLevel : cur.reorderLevel,
+        );
+        await ProductRepository.instance.upsert(next);
+        n++;
+      }
+      return n;
+    });
   }
 
   /// Design ka naam / brand / kapra / piece / than ki lambai badlo (har rang ka naam aur tag saath).
@@ -144,40 +146,43 @@ class ClothRepository {
   /// Naya naam kisi doosre design se takraye to [StateError].
   Future<int> updateArticleInfo(ClothArticle a,
       {required String design, String brand = '', String fabric = '', String pieces = '', double thanLength = 0}) async {
-    final d = design.trim();
-    if (d.isEmpty) throw ArgumentError('Design ka naam khali nahi ho sakta');
-    final newKey = clothArticleKey(d, brand);
-    if (newKey != a.key && await article(newKey) != null) {
-      throw StateError('"${clothVariantName(d, '', brand: brand)}" naam ka design pehle se hai');
-    }
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      // Category agar purane kapre ke naam par thi (form ka default) to naye kapre ke saath badle.
-      final autoCat = cur.category.isEmpty || cur.category == a.fabric || cur.category == ClothKind.english(a.kind);
-      final f = fabric.trim();
-      await ProductRepository.instance.upsert(cur.copyWith(
-        name: clothVariantName(d, v.color, brand: brand),
-        category: autoCat ? (f.isNotEmpty ? f : ClothKind.english(a.kind)) : cur.category,
-        searchTag: ClothTag.build(
-          design: d,
-          color: v.color,
-          kind: a.kind,
-          brand: brand,
-          fabric: f,
-          pieces: a.isFabric ? '' : pieces,
-          thanLength: a.isFabric ? thanLength : 0,
-        ),
-      ));
-      n++;
-    }
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      final d = design.trim();
+      if (d.isEmpty) throw ArgumentError('Design ka naam khali nahi ho sakta');
+      final newKey = clothArticleKey(d, brand);
+      if (newKey != a.key && await article(newKey) != null) {
+        throw StateError('"${clothVariantName(d, '', brand: brand)}" naam ka design pehle se hai');
+      }
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        // Category agar purane kapre ke naam par thi (form ka default) to naye kapre ke saath badle.
+        final autoCat = cur.category.isEmpty || cur.category == a.fabric || cur.category == ClothKind.english(a.kind);
+        final f = fabric.trim();
+        await ProductRepository.instance.upsert(cur.copyWith(
+          name: clothVariantName(d, v.color, brand: brand),
+          category: autoCat ? (f.isNotEmpty ? f : ClothKind.english(a.kind)) : cur.category,
+          searchTag: ClothTag.build(
+            design: d,
+            color: v.color,
+            kind: a.kind,
+            brand: brand,
+            fabric: f,
+            pieces: a.isFabric ? '' : pieces,
+            thanLength: a.isFabric ? thanLength : 0,
+          ),
+        ));
+        n++;
+      }
+      return n;
+    });
   }
 
   /// Exchange (suit ka rang / design badalna): purani bill ki ek line (ya us ka hissa) wapas, aur naya item
   /// nayi bill par. Sirf Admin (wapsi ka asool). Asal bill poori adaa thi to nayi bill bhi naqad; udhaar thi to
   /// nayi bill bhi usi customer ke khate par. Farq [ClothExchangeResult.difference].
+  /// Wapsi aur naya bill EK transaction: koi qadam na ho sake to dono wapas, purana bill jaisa tha waisa.
   Future<ClothExchangeResult> exchange({
     required String invoice,
     required int saleItemId,
@@ -185,30 +190,30 @@ class ClothRepository {
     double? qty,
     double? newPrice,
   }) async {
-    if (!Session.isAdmin) throw StateError('Exchange sirf Admin kar sakta hai');
-    if (qty != null && (!qty.isFinite || qty <= 0)) throw ArgumentError('Miqdaar darust nahi');
-    final db = await AppDatabase.instance.database;
-    final saleRows = await db.query('sales', where: 'invoice=?', whereArgs: [invoice], limit: 1);
-    if (saleRows.isEmpty) throw ArgumentError('Ye bill nahi mili');
-    final sale = Sale.fromMap(saleRows.first);
-    if (sale.status == 'returned') throw ArgumentError('Ye bill pehle hi wapas ho chuki hai');
-    final itemRows = await db.query('sale_items', where: 'id=? AND invoice=?', whereArgs: [saleItemId, invoice], limit: 1);
-    if (itemRows.isEmpty) throw ArgumentError('Bill mein ye item nahi mila');
-    final old = SaleItem.fromMap(itemRows.first);
-    final want = qty ?? old.qty;
-    final back = want > old.qty ? old.qty : want;
-    if (back <= 0) throw ArgumentError('Is line ka sab maal pehle hi wapas ho chuka hai');
-    var customerName = '';
-    if (sale.customerId != null) {
-      final c = await db.query('customers', columns: ['name'], where: 'id=?', whereArgs: [sale.customerId], limit: 1);
-      if (c.isNotEmpty) customerName = (c.first['name'] as String?) ?? '';
-    }
-    final onCredit = sale.customerId != null && customerName.isNotEmpty && sale.paid < sale.total - 0.5;
-    final price = (newPrice != null && newPrice.isFinite && newPrice >= 0) ? newPrice : newItem.salePrice;
+    return AppDatabase.instance.atomic((_) async {
+      if (!Session.isAdmin) throw StateError('Exchange sirf Admin kar sakta hai');
+      if (qty != null && (!qty.isFinite || qty <= 0)) throw ArgumentError('Miqdaar darust nahi');
+      final db = await AppDatabase.instance.executor;
+      final saleRows = await db.query('sales', where: 'invoice=?', whereArgs: [invoice], limit: 1);
+      if (saleRows.isEmpty) throw ArgumentError('Ye bill nahi mili');
+      final sale = Sale.fromMap(saleRows.first);
+      if (sale.status == 'returned') throw ArgumentError('Ye bill pehle hi wapas ho chuki hai');
+      final itemRows = await db.query('sale_items', where: 'id=? AND invoice=?', whereArgs: [saleItemId, invoice], limit: 1);
+      if (itemRows.isEmpty) throw ArgumentError('Bill mein ye item nahi mila');
+      final old = SaleItem.fromMap(itemRows.first);
+      final want = qty ?? old.qty;
+      final back = want > old.qty ? old.qty : want;
+      if (back <= 0) throw ArgumentError('Is line ka sab maal pehle hi wapas ho chuka hai');
+      var customerName = '';
+      if (sale.customerId != null) {
+        final c = await db.query('customers', columns: ['name'], where: 'id=?', whereArgs: [sale.customerId], limit: 1);
+        if (c.isNotEmpty) customerName = (c.first['name'] as String?) ?? '';
+      }
+      final onCredit = sale.customerId != null && customerName.isNotEmpty && sale.paid < sale.total - 0.5;
+      final price = (newPrice != null && newPrice.isFinite && newPrice >= 0) ? newPrice : newItem.salePrice;
 
-    final ret = await SaleRepository.instance.returnSaleItems(invoice, {saleItemId: back});
-    final newTotal = (price * back).roundToDouble();
-    try {
+      final ret = await SaleRepository.instance.returnSaleItems(invoice, {saleItemId: back});
+      final newTotal = (price * back).roundToDouble();
       final inv = await SaleRepository.instance.saveSale(
         lines: [
           SaleLine(
@@ -230,10 +235,7 @@ class ClothRepository {
         overrideCreditLimit: true,
       );
       return ClothExchangeResult(returnedTotal: ret.returnedTotal, newInvoice: inv, newTotal: newTotal, onCredit: onCredit);
-    } catch (e) {
-      return ClothExchangeResult(
-          returnedTotal: ret.returnedTotal, newInvoice: null, newTotal: 0, onCredit: onCredit, error: '$e');
-    }
+    });
   }
 
   /// Taaza bills jin mein koi cloth design bika (exchange ke liye), naya pehle. [query] = invoice ka hissa.
@@ -273,7 +275,7 @@ class ClothRepository {
   }
 
   Future<Set<String>> _allBarcodes() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query('products', columns: ['barcode']);
     return {for (final r in rows) '${r['barcode']}'};
   }

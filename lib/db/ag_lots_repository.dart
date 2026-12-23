@@ -35,8 +35,7 @@ class AgLotsRepository {
   }
 
   Future<void> _put(String key, String value) async {
-    final db = await AppDatabase.instance.database;
-    await db.transaction((txn) async {
+    await AppDatabase.instance.atomic((txn) async {
       await txn.insert('app_settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
       await SyncQueueHelper.enqueueAppSetting(txn, key, value);
     });

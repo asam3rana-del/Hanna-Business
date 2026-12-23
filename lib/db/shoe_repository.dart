@@ -17,19 +17,17 @@ class ShoeExchangeResult {
     required this.newInvoice,
     required this.newTotal,
     required this.onCredit,
-    this.error,
   });
 
   /// Purane size ki wapsi ki qeemat (bill ke discount ke hisaab se).
   final double returnedTotal;
 
-  /// Nayi bill ([newInvoice] null = wapsi ho gayi magar nayi bill nahi bani, [error] dekhein).
-  final String? newInvoice;
+  /// Nayi bill.
+  final String newInvoice;
   final double newTotal;
 
   /// Asal bill udhaar thi to nayi bill bhi usi customer ke khate (udhaar) par.
   final bool onCredit;
-  final String? error;
 
   /// Musbat = customer ne mazeed dena hai, manfi = customer ko wapas dena hai.
   double get difference => newTotal - returnedTotal;
@@ -81,7 +79,7 @@ class ShoeRepository {
 
   /// Saare shoe variants (jin products ka tag `shoe|` se shuru).
   Future<List<ShoeVariant>> variants() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query('products', where: 'searchTag LIKE ?', whereArgs: ['${ShoeTag.prefix}%']);
     return [
       for (final r in rows)
@@ -136,43 +134,45 @@ class ShoeRepository {
   /// Wapas: kitne naye variants bane (jo pehle se maujood the wo chhor diye).
   /// [only] diya ho (khali na ho) to sirf wahi khane bante hain — maslan sirf jin sizes ki khareed hui.
   Future<int> createArticle(ShoeArticleDraft d, {Map<String, double> opening = const {}, Set<String>? only}) async {
-    final existing = {for (final v in await variants()) if (v.articleKey == d.key) shoeCellKey(v.color, v.size)};
-    final allowed = (only == null || only.isEmpty) ? null : {for (final c in only) shoeCellKey(c.split('|').first, c.split('|').last)};
-    final used = await _allBarcodes();
-    var next = _nextSeq(used);
-    var made = 0;
-    for (final color in d.colors) {
-      for (final size in d.sizes) {
-        final cell = '$color|$size';
-        final ck = shoeCellKey(color, size);
-        if (existing.contains(ck) || (allowed != null && !allowed.contains(ck))) continue;
-        existing.add(ck);
-        late String code;
-        do {
-          code = _code(next++);
-        } while (used.contains(code));
-        used.add(code);
-        final qty = opening[cell] ?? 0;
-        final p = Product(
-          barcode: code,
-          name: shoeVariantName(d.article, color, size),
-          category: d.category,
-          cost: d.cost,
-          salePrice: d.salePrice,
-          wholesalePrice: d.wholesalePrice,
-          stock: qty,
-          openingStock: qty,
-          reorderLevel: d.reorderLevel,
-          unit: SizedKind.current.unit,
-          searchTag: ShoeTag.build(
-              article: d.article, color: color, size: size, gender: d.gender, brand: d.brand),
-        );
-        await ProductRepository.instance.upsert(p, isNew: true);
-        made++;
+    return AppDatabase.instance.atomic((_) async {
+      final existing = {for (final v in await variants()) if (v.articleKey == d.key) shoeCellKey(v.color, v.size)};
+      final allowed = (only == null || only.isEmpty) ? null : {for (final c in only) shoeCellKey(c.split('|').first, c.split('|').last)};
+      final used = await _allBarcodes();
+      var next = _nextSeq(used);
+      var made = 0;
+      for (final color in d.colors) {
+        for (final size in d.sizes) {
+          final cell = '$color|$size';
+          final ck = shoeCellKey(color, size);
+          if (existing.contains(ck) || (allowed != null && !allowed.contains(ck))) continue;
+          existing.add(ck);
+          late String code;
+          do {
+            code = _code(next++);
+          } while (used.contains(code));
+          used.add(code);
+          final qty = opening[cell] ?? 0;
+          final p = Product(
+            barcode: code,
+            name: shoeVariantName(d.article, color, size),
+            category: d.category,
+            cost: d.cost,
+            salePrice: d.salePrice,
+            wholesalePrice: d.wholesalePrice,
+            stock: qty,
+            openingStock: qty,
+            reorderLevel: d.reorderLevel,
+            unit: SizedKind.current.unit,
+            searchTag: ShoeTag.build(
+                article: d.article, color: color, size: size, gender: d.gender, brand: d.brand),
+          );
+          await ProductRepository.instance.upsert(p, isNew: true);
+          made++;
+        }
       }
-    }
-    if (made > 0) await rememberCategory(d.category);
-    return made;
+      if (made > 0) await AppDatabase.instance.afterCommit('category', () => rememberCategory(d.category));
+      return made;
+    });
   }
 
   /// Nayi qism (Joggers, Sandal ...) categories list mein bhi — Items filter, Purchase aur agle article mein nazar aaye.
@@ -241,50 +241,55 @@ class ShoeRepository {
 
   /// Article ke saare sizes / colors ka rate ek saath (0 / null = na badlo).
   Future<int> updatePrices(ShoeArticle a, {double? cost, double? salePrice, double? wholesalePrice, double? reorderLevel}) async {
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      final next = cur.copyWith(
-        cost: (cost != null && cost > 0) ? cost : cur.cost,
-        salePrice: (salePrice != null && salePrice > 0) ? salePrice : cur.salePrice,
-        wholesalePrice: (wholesalePrice != null && wholesalePrice >= 0) ? wholesalePrice : cur.wholesalePrice,
-        reorderLevel: (reorderLevel != null && reorderLevel >= 0) ? reorderLevel : cur.reorderLevel,
-      );
-      await ProductRepository.instance.upsert(next);
-      n++;
-    }
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        final next = cur.copyWith(
+          cost: (cost != null && cost > 0) ? cost : cur.cost,
+          salePrice: (salePrice != null && salePrice > 0) ? salePrice : cur.salePrice,
+          wholesalePrice: (wholesalePrice != null && wholesalePrice >= 0) ? wholesalePrice : cur.wholesalePrice,
+          reorderLevel: (reorderLevel != null && reorderLevel >= 0) ? reorderLevel : cur.reorderLevel,
+        );
+        await ProductRepository.instance.upsert(next);
+        n++;
+      }
+      return n;
+    });
   }
 
   /// Article ka naam / brand / gender / qism badlo (har size ka naam aur tag saath). Barcode, stock, rate wahi.
   /// Naya naam kisi doosre article se takraye to [StateError].
   Future<int> updateArticleInfo(ShoeArticle a,
       {required String article, String brand = '', String gender = '', String category = ''}) async {
-    final art = article.trim();
-    if (art.isEmpty) throw ArgumentError('Article ka naam khali nahi ho sakta');
-    final newKey = shoeArticleKey(art, brand);
-    if (newKey != a.key && await this.article(newKey) != null) {
-      throw StateError('"${brand.trim().isEmpty ? art : '${brand.trim()} $art'}" naam ka article pehle se hai');
-    }
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      await ProductRepository.instance.upsert(cur.copyWith(
-        name: shoeVariantName(art, v.color, v.size),
-        category: category.trim(),
-        searchTag: v.retag(article: art, gender: gender, brand: brand),
-      ));
-      n++;
-    }
-    await rememberCategory(category);
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      final art = article.trim();
+      if (art.isEmpty) throw ArgumentError('Article ka naam khali nahi ho sakta');
+      final newKey = shoeArticleKey(art, brand);
+      if (newKey != a.key && await this.article(newKey) != null) {
+        throw StateError('"${brand.trim().isEmpty ? art : '${brand.trim()} $art'}" naam ka article pehle se hai');
+      }
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        await ProductRepository.instance.upsert(cur.copyWith(
+          name: shoeVariantName(art, v.color, v.size),
+          category: category.trim(),
+          searchTag: v.retag(article: art, gender: gender, brand: brand),
+        ));
+        n++;
+      }
+      await AppDatabase.instance.afterCommit('category', () => rememberCategory(category));
+      return n;
+    });
   }
 
   /// Size badalna: purani bill ki ek line (ya us ka hissa) wapas, aur naya size nayi bill par.
   /// Sirf Admin (wapsi ka asool). Asal bill poori adaa thi to nayi bill bhi naqad; udhaar thi to
   /// nayi bill bhi usi customer ke khate par. Farq [ShoeExchangeResult.difference].
+  /// Wapsi aur naya bill EK transaction: koi qadam na ho sake to dono wapas, purana bill jaisa tha waisa.
   Future<ShoeExchangeResult> exchange({
     required String invoice,
     required int saleItemId,
@@ -292,28 +297,28 @@ class ShoeRepository {
     double qty = 1,
     double? newPrice,
   }) async {
-    if (!Session.isAdmin) throw StateError('Size exchange sirf Admin kar sakta hai');
-    if (!qty.isFinite || qty <= 0) throw ArgumentError('Miqdaar darust nahi');
-    final db = await AppDatabase.instance.database;
-    final saleRows = await db.query('sales', where: 'invoice=?', whereArgs: [invoice], limit: 1);
-    if (saleRows.isEmpty) throw ArgumentError('Ye bill nahi mili');
-    final sale = Sale.fromMap(saleRows.first);
-    if (sale.status == 'returned') throw ArgumentError('Ye bill pehle hi wapas ho chuki hai');
-    final itemRows = await db.query('sale_items', where: 'id=? AND invoice=?', whereArgs: [saleItemId, invoice], limit: 1);
-    if (itemRows.isEmpty) throw ArgumentError('Bill mein ye item nahi mila');
-    final old = SaleItem.fromMap(itemRows.first);
-    final back = qty > old.qty ? old.qty : qty;
-    var customerName = '';
-    if (sale.customerId != null) {
-      final c = await db.query('customers', columns: ['name'], where: 'id=?', whereArgs: [sale.customerId], limit: 1);
-      if (c.isNotEmpty) customerName = (c.first['name'] as String?) ?? '';
-    }
-    final onCredit = sale.customerId != null && customerName.isNotEmpty && sale.paid < sale.total - 0.5;
-    final price = (newPrice != null && newPrice.isFinite && newPrice >= 0) ? newPrice : newItem.salePrice;
+    return AppDatabase.instance.atomic((_) async {
+      if (!Session.isAdmin) throw StateError('Size exchange sirf Admin kar sakta hai');
+      if (!qty.isFinite || qty <= 0) throw ArgumentError('Miqdaar darust nahi');
+      final db = await AppDatabase.instance.executor;
+      final saleRows = await db.query('sales', where: 'invoice=?', whereArgs: [invoice], limit: 1);
+      if (saleRows.isEmpty) throw ArgumentError('Ye bill nahi mili');
+      final sale = Sale.fromMap(saleRows.first);
+      if (sale.status == 'returned') throw ArgumentError('Ye bill pehle hi wapas ho chuki hai');
+      final itemRows = await db.query('sale_items', where: 'id=? AND invoice=?', whereArgs: [saleItemId, invoice], limit: 1);
+      if (itemRows.isEmpty) throw ArgumentError('Bill mein ye item nahi mila');
+      final old = SaleItem.fromMap(itemRows.first);
+      final back = qty > old.qty ? old.qty : qty;
+      var customerName = '';
+      if (sale.customerId != null) {
+        final c = await db.query('customers', columns: ['name'], where: 'id=?', whereArgs: [sale.customerId], limit: 1);
+        if (c.isNotEmpty) customerName = (c.first['name'] as String?) ?? '';
+      }
+      final onCredit = sale.customerId != null && customerName.isNotEmpty && sale.paid < sale.total - 0.5;
+      final price = (newPrice != null && newPrice.isFinite && newPrice >= 0) ? newPrice : newItem.salePrice;
 
-    final ret = await SaleRepository.instance.returnSaleItems(invoice, {saleItemId: back});
-    final newTotal = (price * back).roundToDouble();
-    try {
+      final ret = await SaleRepository.instance.returnSaleItems(invoice, {saleItemId: back});
+      final newTotal = (price * back).roundToDouble();
       final inv = await SaleRepository.instance.saveSale(
         lines: [
           SaleLine(
@@ -335,10 +340,7 @@ class ShoeRepository {
         overrideCreditLimit: true,
       );
       return ShoeExchangeResult(returnedTotal: ret.returnedTotal, newInvoice: inv, newTotal: newTotal, onCredit: onCredit);
-    } catch (e) {
-      return ShoeExchangeResult(
-          returnedTotal: ret.returnedTotal, newInvoice: null, newTotal: 0, onCredit: onCredit, error: '$e');
-    }
+    });
   }
 
   /// Taaza bills jin mein koi juta bika (exchange ke liye), naya pehle. [query] = invoice ka hissa.
@@ -358,41 +360,45 @@ class ShoeRepository {
   /// Purane stock par **Sale**: har size ka rate [percent] % kam (ya seedha [price]). Asal rate tag mein yaad
   /// rehta hai (pehle se Sale ho to asal wahi rehta hai). Wapas: kitne sizes.
   Future<int> startSale(ShoeArticle a, {double percent = 0, double price = 0}) async {
-    if (percent <= 0 && price <= 0) throw ArgumentError('Discount % ya Sale rate likhein');
-    if (percent >= 100) throw ArgumentError('Discount 100% se kam ho');
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      final cv = ShoeVariant.fromProduct(cur) ?? v;
-      final regular = cv.normalPrice;
-      if (regular <= 0) continue;
-      final newPrice = price > 0 ? price : (regular * (100 - percent) / 100).roundToDouble();
-      await ProductRepository.instance.upsert(cur.copyWith(
-        salePrice: newPrice,
-        searchTag: ShoeTag.build(
-            article: cv.article, color: cv.color, size: cv.size, gender: cv.gender, brand: cv.brand, regularPrice: regular),
-      ));
-      n++;
-    }
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      if (percent <= 0 && price <= 0) throw ArgumentError('Discount % ya Sale rate likhein');
+      if (percent >= 100) throw ArgumentError('Discount 100% se kam ho');
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        final cv = ShoeVariant.fromProduct(cur) ?? v;
+        final regular = cv.normalPrice;
+        if (regular <= 0) continue;
+        final newPrice = price > 0 ? price : (regular * (100 - percent) / 100).roundToDouble();
+        await ProductRepository.instance.upsert(cur.copyWith(
+          salePrice: newPrice,
+          searchTag: ShoeTag.build(
+              article: cv.article, color: cv.color, size: cv.size, gender: cv.gender, brand: cv.brand, regularPrice: regular),
+        ));
+        n++;
+      }
+      return n;
+    });
   }
 
   /// Sale khatam: asal rate wapas.
   Future<int> endSale(ShoeArticle a) async {
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      final cv = ShoeVariant.fromProduct(cur);
-      if (cv == null || !cv.onSale) continue;
-      await ProductRepository.instance.upsert(cur.copyWith(
-        salePrice: cv.regularPrice,
-        searchTag: ShoeTag.build(article: cv.article, color: cv.color, size: cv.size, gender: cv.gender, brand: cv.brand),
-      ));
-      n++;
-    }
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        final cv = ShoeVariant.fromProduct(cur);
+        if (cv == null || !cv.onSale) continue;
+        await ProductRepository.instance.upsert(cur.copyWith(
+          salePrice: cv.regularPrice,
+          searchTag: ShoeTag.build(article: cv.article, color: cv.color, size: cv.size, gender: cv.gender, brand: cv.brand),
+        ));
+        n++;
+      }
+      return n;
+    });
   }
 
   /// Purana stock: stock mein hai magar pichhle [days] din mein nahi bika (kabhi nahi bika wale bhi).
@@ -492,7 +498,7 @@ class ShoeRepository {
   }
 
   Future<Set<String>> _allBarcodes() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query('products', columns: ['barcode']);
     return {for (final r in rows) '${r['barcode']}'};
   }

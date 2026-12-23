@@ -188,7 +188,6 @@ void main() {
     final item = (await db.query('sale_items', where: 'invoice=?', whereArgs: [inv])).single;
     final r = await repo.exchange(invoice: inv, saleItemId: item['id'] as int, newItem: nine, newPrice: 2600);
 
-    expect(r.error, isNull);
     expect(r.newInvoice, isNotNull);
     expect(r.returnedTotal, 2500);
     expect(r.newTotal, 2600);
@@ -221,7 +220,6 @@ void main() {
     final db = await AppDatabase.instance.database;
     final item = (await db.query('sale_items', where: 'invoice=?', whereArgs: [inv])).single;
     final r = await repo.exchange(invoice: inv, saleItemId: item['id'] as int, newItem: to, qty: 2);
-    expect(r.error, isNull);
     final line = (await db.query('sale_items', where: 'invoice=?', whereArgs: [r.newInvoice])).single;
     expect(to.cost, greaterThan(0));
     expect([line['qty'], line['cost']], [2, to.cost * 2]);

@@ -42,7 +42,6 @@ void main() {
   group('parseReturnRequest (Kotlin dialog validation)', () {
     test('blank and 0 are skipped, valid qty kept', () {
       final r = parseReturnRequest(lines, {1: '3', 2: '0'});
-      expect(r.error, isNull);
       expect(r.quantities, {1: 3.0});
     });
 

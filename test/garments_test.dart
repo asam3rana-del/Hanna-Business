@@ -94,7 +94,6 @@ void main() {
     final db = await AppDatabase.instance.database;
     final item = (await db.query('sale_items', where: 'invoice=?', whereArgs: [inv])).single;
     final r = await repo.exchange(invoice: inv, saleItemId: item['id'] as int, newItem: l.product);
-    expect(r.error, isNull);
     expect(r.difference, 0);
     a = (await repo.articles()).single;
     expect(a.cell('Black', 'M')!.stock, 5);

@@ -98,32 +98,23 @@ class _ClothExchangeScreenState extends State<ClothExchangeScreen> {
           final d = r.difference;
           final money = d.abs().round();
           return AlertDialog(
-            title: Text(r.newInvoice == null
-                ? Loc.t('Returned — new bill NOT saved', 'واپسی ہو گئی — نیا بل نہیں بنا')
-                : Loc.t('Exchange done', 'تبدیلی مکمل')),
+            title: Text(Loc.t('Exchange done', 'تبدیلی مکمل')),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${Loc.t('Returned', 'واپس')}: ${o.product}  —  Rs ${r.returnedTotal.round()}'),
-              if (r.newInvoice != null) ...[
-                const SizedBox(height: 4),
-                Text('${Loc.t('New bill', 'نیا بل')} #${r.newInvoice}: ${n.product.name}  —  Rs ${r.newTotal.round()}'),
-                const SizedBox(height: 14),
-                Text(
-                  r.onCredit
-                      ? Loc.t('Adjusted in customer account (udhaar).', 'کسٹمر کے کھاتے میں ایڈجسٹ (ادھار)۔')
-                      : d.abs() < 0.5
-                          ? Loc.t('No difference — nothing to pay.', 'کوئی فرق نہیں — کچھ لینا دینا نہیں۔')
-                          : d > 0
-                              ? Loc.t('Take Rs $money from customer', 'کسٹمر سے Rs $money لیں')
-                              : Loc.t('Give Rs $money back to customer', 'کسٹمر کو Rs $money واپس دیں'),
-                  style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w900, color: d > 0.5 && !r.onCredit ? p.teal : p.red),
-                ),
-              ] else ...[
-                const SizedBox(height: 10),
-                Text(Loc.t('Make the new bill from the Sale screen.', 'نیا بل سیل سکرین سے بنائیں۔')),
-                const SizedBox(height: 6),
-                Text(r.error ?? '', style: TextStyle(fontSize: 12, color: p.textMuted)),
-              ],
+              const SizedBox(height: 4),
+              Text('${Loc.t('New bill', 'نیا بل')} #${r.newInvoice}: ${n.product.name}  —  Rs ${r.newTotal.round()}'),
+              const SizedBox(height: 14),
+              Text(
+                r.onCredit
+                    ? Loc.t('Adjusted in customer account (udhaar).', 'کسٹمر کے کھاتے میں ایڈجسٹ (ادھار)۔')
+                    : d.abs() < 0.5
+                        ? Loc.t('No difference — nothing to pay.', 'کوئی فرق نہیں — کچھ لینا دینا نہیں۔')
+                        : d > 0
+                            ? Loc.t('Take Rs $money from customer', 'کسٹمر سے Rs $money لیں')
+                            : Loc.t('Give Rs $money back to customer', 'کسٹمر کو Rs $money واپس دیں'),
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w900, color: d > 0.5 && !r.onCredit ? p.teal : p.red),
+              ),
             ]),
             actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(Loc.t('OK', 'ٹھیک ہے')))],
           );
@@ -134,7 +125,7 @@ class _ClothExchangeScreenState extends State<ClothExchangeScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${Loc.t('Exchange not done — nothing changed', 'تبدیلی نہیں ہوئی — کچھ نہیں بدلا')}: ${'$e'.replaceFirst(RegExp(r'^(Bad state|Invalid argument\(s\)|Exception): '), '')}')));
       }
     }
   }

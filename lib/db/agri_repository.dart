@@ -26,7 +26,7 @@ class AgriRepository {
   }
 
   Future<List<AgVariant>> variants() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query('products', where: 'searchTag LIKE ?', whereArgs: ['${AgTag.prefix}%']);
     return [
       for (final r in rows)
@@ -55,58 +55,62 @@ class AgriRepository {
   /// Naya item, ya maujooda item mein naye size. Jo size pehle se hain wo nahi chhere jate.
   /// Wapas: kitne naye size bane.
   Future<int> create(AgItemDraft d) async {
-    _admin();
-    if (d.item.trim().isEmpty) throw ArgumentError('Item ka naam likhein');
-    final same = [for (final v in await variants()) if (v.itemKey == d.key) v];
-    if (same.isNotEmpty && same.first.unit.toLowerCase() != d.unit.toLowerCase()) {
-      throw StateError('"${agName(d.item, company: d.company)}" pehle se ${same.first.unit} mein hai — '
-          'isi unit mein size shamil karein ya doosra naam rakhein');
-    }
-    final have = {for (final v in same) v.sizeKey};
-    final used = await _allBarcodes();
-    var next = _nextSeq(used);
-    var made = 0;
-    for (final s in d.sizes) {
-      if (!have.add(s.key)) continue;
-      late String code;
-      do {
-        code = '$_prefix${(next++).toString().padLeft(5, '0')}';
-      } while (!used.add(code));
-      final p = d.toProduct(s, code);
-      await ProductRepository.instance.upsert(p, isNew: true);
-      // Opening maal ka batch / expiry.
-      if (p.stock > 0 && (s.batch.trim().isNotEmpty || s.expiry.trim().isNotEmpty)) {
-        await AgLotsRepository.instance.add(barcode: code, qty: p.stock, batch: s.batch, expiry: s.expiry);
+    return AppDatabase.instance.atomic((_) async {
+      _admin();
+      if (d.item.trim().isEmpty) throw ArgumentError('Item ka naam likhein');
+      final same = [for (final v in await variants()) if (v.itemKey == d.key) v];
+      if (same.isNotEmpty && same.first.unit.toLowerCase() != d.unit.toLowerCase()) {
+        throw StateError('"${agName(d.item, company: d.company)}" pehle se ${same.first.unit} mein hai — '
+            'isi unit mein size shamil karein ya doosra naam rakhein');
       }
-      made++;
-    }
-    return made;
+      final have = {for (final v in same) v.sizeKey};
+      final used = await _allBarcodes();
+      var next = _nextSeq(used);
+      var made = 0;
+      for (final s in d.sizes) {
+        if (!have.add(s.key)) continue;
+        late String code;
+        do {
+          code = '$_prefix${(next++).toString().padLeft(5, '0')}';
+        } while (!used.add(code));
+        final p = d.toProduct(s, code);
+        await ProductRepository.instance.upsert(p, isNew: true);
+        // Opening maal ka batch / expiry.
+        if (p.stock > 0 && (s.batch.trim().isNotEmpty || s.expiry.trim().isNotEmpty)) {
+          await AgLotsRepository.instance.add(barcode: code, qty: p.stock, batch: s.batch, expiry: s.expiry);
+        }
+        made++;
+      }
+      return made;
+    });
   }
 
   /// Item ka naam / company / shoba badlo (har size ka naam aur tag saath). Barcode, stock, rate wahi.
   Future<int> rename(AgItem a, {required String item, String company = '', required String group, String? formula, String? use}) async {
-    _admin();
-    final name = item.trim();
-    if (name.isEmpty) throw ArgumentError('Item ka naam khali nahi ho sakta');
-    final newKey = agItemKey(name, company);
-    if (newKey != a.key && await this.item(newKey) != null) {
-      throw StateError('"${agName(name, company: company)}" naam ka item pehle se hai');
-    }
-    var n = 0;
-    for (final v in a.variants) {
-      final cur = await ProductRepository.instance.find(v.product.barcode);
-      if (cur == null) continue;
-      // Category agar shobe ke naam par thi to naye shobe ke saath badle; apni rakhi ho to wahi rahe.
-      final auto = cur.category.isEmpty || cur.category == AgGroup.english(a.group);
-      await ProductRepository.instance.upsert(cur.copyWith(
-        name: agName(name, size: v.size, company: company, variety: v.variety),
-        category: auto ? AgGroup.english(group) : cur.category,
-        searchTag: AgTag.build(item: name, size: v.size, company: company, group: group, variety: v.variety,
-            formula: formula ?? v.formula, use: use ?? v.use),
-      ));
-      n++;
-    }
-    return n;
+    return AppDatabase.instance.atomic((_) async {
+      _admin();
+      final name = item.trim();
+      if (name.isEmpty) throw ArgumentError('Item ka naam khali nahi ho sakta');
+      final newKey = agItemKey(name, company);
+      if (newKey != a.key && await this.item(newKey) != null) {
+        throw StateError('"${agName(name, company: company)}" naam ka item pehle se hai');
+      }
+      var n = 0;
+      for (final v in a.variants) {
+        final cur = await ProductRepository.instance.find(v.product.barcode);
+        if (cur == null) continue;
+        // Category agar shobe ke naam par thi to naye shobe ke saath badle; apni rakhi ho to wahi rahe.
+        final auto = cur.category.isEmpty || cur.category == AgGroup.english(a.group);
+        await ProductRepository.instance.upsert(cur.copyWith(
+          name: agName(name, size: v.size, company: company, variety: v.variety),
+          category: auto ? AgGroup.english(group) : cur.category,
+          searchTag: AgTag.build(item: name, size: v.size, company: company, group: group, variety: v.variety,
+              formula: formula ?? v.formula, use: use ?? v.use),
+        ));
+        n++;
+      }
+      return n;
+    });
   }
 
   /// Rate update ka plan lagao — sab ek transaction mein (adhoora nahi), har product sync queue mein.
@@ -172,7 +176,7 @@ class AgriRepository {
   }
 
   Future<Set<String>> _allBarcodes() async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     return {for (final r in await db.query('products', columns: ['barcode'])) '${r['barcode']}'};
   }
 
