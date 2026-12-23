@@ -6,6 +6,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:ah_developer_kiryana_store/db/agri_repository.dart';
 import 'package:ah_developer_kiryana_store/db/app_database.dart';
+import 'package:ah_developer_kiryana_store/db/menu_repository.dart';
+import 'package:ah_developer_kiryana_store/models/mobile.dart';
+import 'package:ah_developer_kiryana_store/db/wallet_repository.dart';
+import 'package:ah_developer_kiryana_store/db/mobile_repository.dart';
 import 'package:ah_developer_kiryana_store/db/cloth_repository.dart';
 import 'package:ah_developer_kiryana_store/db/hardware_repository.dart';
 import 'package:ah_developer_kiryana_store/db/product_repository.dart';
@@ -221,5 +225,37 @@ void main() {
     await failOn('products WHEN NEW.salePrice = 20');
     await expectLater(hw.rename((await hw.items()).single, item: 'Naya', group: HwGroup.sanitary), throwsA(isA<DatabaseException>()));
     expect(await snapshot(), before);
+  });
+
+  test('mobile khareed: bill na ban sake to mobile bhi stock list mein nahi aata; wallet aur commission ek saath', () async {
+    Business.notifier.value = Business.mobile;
+    final m = MobileDraft(tag: const MobileTag(brand: 'Samsung', model: 'A15'), imei1: '356938035643809', cost: 30000, salePrice: 35000);
+    final before = await snapshot();
+    await failOn('purchase_items');
+    await expectLater(MobileRepository.instance.buy(mobiles: [m], supplierName: 'Ali', amountPaid: 1000), throwsA(isA<DatabaseException>()));
+    expect(await snapshot(), before);
+    await heal();
+    await MobileRepository.instance.buy(mobiles: [m], supplierName: 'Ali', amountPaid: 1000);
+    expect((await MobileRepository.instance.units()).single.inStock, isTrue);
+
+    final cash = await snapshot();
+    await failOn("cash_transactions WHEN NEW.reason LIKE 'Income:%'");
+    Future<void> send() => WalletRepository.instance.record(service: WalletService.jazzcash, action: WalletAction.send, amount: 5000, commission: 50);
+    await expectLater(send(), throwsA(isA<DatabaseException>()));
+    expect(await snapshot(), cash);
+    await heal();
+    await send();
+    expect((await WalletRepository.instance.day(DateTime.now())).entries.length, 2);
+  });
+
+  test('menu item: aakhri qadam ruk jaye to item adhoora nahi banta', () async {
+    Business.notifier.value = Business.foodMilk;
+    Future<String> save() => MenuRepository.instance.save(name: 'Biryani', section: MenuSection.milk, unit: 'plate', price: 300, halfPrice: 160);
+    final before = await snapshot();
+    await failOn('fm_menu');
+    await expectLater(save(), throwsA(isA<DatabaseException>()));
+    expect(await snapshot(), before);
+    await heal();
+    expect(await save(), isNotEmpty);
   });
 }

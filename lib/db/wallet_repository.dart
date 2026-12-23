@@ -83,27 +83,29 @@ class WalletRepository {
     double commission = 0,
     String note = '',
   }) async {
-    if (!WalletService.all.contains(service)) throw ArgumentError('Service ghalat hai');
-    if (!WalletAction.all.contains(action)) throw ArgumentError('Kaam ghalat hai');
-    if (!amount.isFinite || amount <= 0) throw ArgumentError('Raqam likhein');
-    if (!commission.isFinite || commission < 0) throw ArgumentError('Commission manfi nahi ho sakta');
-    final n = note.trim().replaceAll('|', '/');
-    await CashRepository.instance.save(
-      type: WalletAction.cashType(action),
-      amount: amount,
-      method: 'cash',
-      category: CashCategories.nonExpense,
-      note: n.isEmpty ? '$service $action' : '$service $action | $n',
-    );
-    if (commission > 0.009) {
+    return AppDatabase.instance.atomic((_) async {
+      if (!WalletService.all.contains(service)) throw ArgumentError('Service ghalat hai');
+      if (!WalletAction.all.contains(action)) throw ArgumentError('Kaam ghalat hai');
+      if (!amount.isFinite || amount <= 0) throw ArgumentError('Raqam likhein');
+      if (!commission.isFinite || commission < 0) throw ArgumentError('Commission manfi nahi ho sakta');
+      final n = note.trim().replaceAll('|', '/');
       await CashRepository.instance.save(
-        type: 'IN',
-        amount: commission,
+        type: WalletAction.cashType(action),
+        amount: amount,
         method: 'cash',
-        category: CashCategories.walletCommission,
-        note: n.isEmpty ? service : '$service | $n',
+        category: CashCategories.nonExpense,
+        note: n.isEmpty ? '$service $action' : '$service $action | $n',
       );
-    }
+      if (commission > 0.009) {
+        await CashRepository.instance.save(
+          type: 'IN',
+          amount: commission,
+          method: 'cash',
+          category: CashCategories.walletCommission,
+          note: n.isEmpty ? service : '$service | $n',
+        );
+      }
+    });
   }
 
   /// Ek din ki entries (naye pehle).

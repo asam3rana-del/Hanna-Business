@@ -802,14 +802,17 @@ class _ProductScreenState extends State<ProductScreen> {
             ],
           ),
           // Controlled / parchi wali dawai: sale par patient, doctor aur parchi number zaroori.
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            value: _controlled,
-            onChanged: (v) => setState(() => _controlled = v),
-            title: Text(Loc.t('℞ Controlled / prescription medicine', '℞ کنٹرولڈ / نسخے والی دوائی')),
-            subtitle: Text(Loc.t('Patient, doctor and prescription are asked on every sale', 'ہر سیل پر مریض، ڈاکٹر اور نسخہ پوچھا جائے گا'),
-                style: TextStyle(fontSize: 12, color: ThemeManager.palette.textMuted)),
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _controlled,
+              onChanged: (v) => setState(() => _controlled = v),
+              title: Text(Loc.t('℞ Controlled / prescription medicine', '℞ کنٹرولڈ / نسخے والی دوائی')),
+              subtitle: Text(Loc.t('Patient, doctor and prescription are asked on every sale', 'ہر سیل پر مریض، ڈاکٹر اور نسخہ پوچھا جائے گا'),
+                  style: TextStyle(fontSize: 12, color: ThemeManager.palette.textMuted)),
+            ),
           ),
           // Drugs Rules Schedule (B / D = parchi + register zaroori, G = sirf pharmacy license) + MRP.
           Row(children: [

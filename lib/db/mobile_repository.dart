@@ -75,7 +75,7 @@ class MobileRepository {
 
   /// Saare mobiles (jin products ka tag `mob|` se shuru). Naye pehle.
   Future<List<MobileUnit>> units({bool inStockOnly = false}) async {
-    final db = await AppDatabase.instance.database;
+    final db = await AppDatabase.instance.executor;
     final rows = await db.query(
       'products',
       where: inStockOnly ? 'searchTag LIKE ? AND stock > 0.5' : 'searchTag LIKE ?',
@@ -125,67 +125,69 @@ class MobileRepository {
     required double amountPaid,
     String paymentMethod = 'Cash',
   }) async {
-    if (mobiles.isEmpty) throw const MobileSaveException('Kam az kam ek mobile likhein');
-    final seen = <String>{};
-    for (final m in mobiles) {
-      final imei = m.imei1;
-      if (imei.isEmpty) throw const MobileSaveException('IMEI 1 zaroori hai');
-      if (!seen.add(imei) || (m.tag.imei2.isNotEmpty && !seen.add(m.tag.imei2))) {
-        throw MobileSaveException('IMEI $imei is bill mein do dafa hai');
-      }
-      if (m.cost < 0 || m.salePrice < 0) throw const MobileSaveException('Rate manfi nahi ho sakta');
-      final existing = await find(imei);
-      if (existing != null && existing.inStock) {
-        throw MobileSaveException('IMEI $imei pehle se stock mein hai (${existing.title})');
-      }
-      if (m.tag.imei2.isNotEmpty) {
-        final other = await find(m.tag.imei2);
-        if (other != null && other.inStock && other.imei1 != imei) {
-          throw MobileSaveException('IMEI ${m.tag.imei2} pehle se stock mein hai (${other.title})');
+    return AppDatabase.instance.atomic((_) async {
+      if (mobiles.isEmpty) throw const MobileSaveException('Kam az kam ek mobile likhein');
+      final seen = <String>{};
+      for (final m in mobiles) {
+        final imei = m.imei1;
+        if (imei.isEmpty) throw const MobileSaveException('IMEI 1 zaroori hai');
+        if (!seen.add(imei) || (m.tag.imei2.isNotEmpty && !seen.add(m.tag.imei2))) {
+          throw MobileSaveException('IMEI $imei is bill mein do dafa hai');
+        }
+        if (m.cost < 0 || m.salePrice < 0) throw const MobileSaveException('Rate manfi nahi ho sakta');
+        final existing = await find(imei);
+        if (existing != null && existing.inStock) {
+          throw MobileSaveException('IMEI $imei pehle se stock mein hai (${existing.title})');
+        }
+        if (m.tag.imei2.isNotEmpty) {
+          final other = await find(m.tag.imei2);
+          if (other != null && other.inStock && other.imei1 != imei) {
+            throw MobileSaveException('IMEI ${m.tag.imei2} pehle se stock mein hai (${other.title})');
+          }
+        }
+        // Koi aur (mobile ke ilawa) product isi barcode par?
+        final p = await ProductRepository.instance.find(imei);
+        if (p != null && MobileTag.parse(p.searchTag) == null) {
+          throw MobileSaveException('Barcode $imei pehle se "${p.name}" ka hai');
         }
       }
-      // Koi aur (mobile ke ilawa) product isi barcode par?
-      final p = await ProductRepository.instance.find(imei);
-      if (p != null && MobileTag.parse(p.searchTag) == null) {
-        throw MobileSaveException('Barcode $imei pehle se "${p.name}" ka hai');
-      }
-    }
 
-    // Product bana do / purana (bika hua, dobara khareeda) update — stock 0, Purchase +1 karegi.
-    for (final m in mobiles) {
-      final old = await ProductRepository.instance.find(m.imei1);
-      final product = Product(
-        barcode: m.imei1,
-        name: mobileProductName(m.tag, m.imei1),
-        category: m.tag.brand.isEmpty ? 'Mobiles' : m.tag.brand,
-        cost: old?.cost ?? m.cost,
-        salePrice: m.salePrice,
-        stock: old?.stock ?? 0,
-        unit: 'pcs',
-        searchTag: m.tag.build(),
-      );
-      await ProductRepository.instance.upsert(product, isNew: old == null);
-    }
-
-    final lines = [
-      for (final m in mobiles)
-        PurchaseLine(
-          itemName: mobileProductName(m.tag, m.imei1),
+      // Product bana do / purana (bika hua, dobara khareeda) update — stock 0, Purchase +1 karegi.
+      for (final m in mobiles) {
+        final old = await ProductRepository.instance.find(m.imei1);
+        final product = Product(
           barcode: m.imei1,
-          qty: 1,
+          name: mobileProductName(m.tag, m.imei1),
+          category: m.tag.brand.isEmpty ? 'Mobiles' : m.tag.brand,
+          cost: old?.cost ?? m.cost,
+          salePrice: m.salePrice,
+          stock: old?.stock ?? 0,
           unit: 'pcs',
-          rate: m.cost,
-          amount: m.cost,
-          retailRate: m.salePrice,
-        ),
-    ];
-    return PurchaseRepository.instance.savePurchase(
-      supplierName: supplierName.trim().isEmpty ? 'Walk-in Seller' : supplierName.trim(),
-      lines: lines,
-      amountPaid: amountPaid,
-      purchaseDateMillis: DateTime.now().millisecondsSinceEpoch,
-      paymentMethod: paymentMethod,
-    );
+          searchTag: m.tag.build(),
+        );
+        await ProductRepository.instance.upsert(product, isNew: old == null);
+      }
+
+      final lines = [
+        for (final m in mobiles)
+          PurchaseLine(
+            itemName: mobileProductName(m.tag, m.imei1),
+            barcode: m.imei1,
+            qty: 1,
+            unit: 'pcs',
+            rate: m.cost,
+            amount: m.cost,
+            retailRate: m.salePrice,
+          ),
+      ];
+      return PurchaseRepository.instance.savePurchase(
+        supplierName: supplierName.trim().isEmpty ? 'Walk-in Seller' : supplierName.trim(),
+        lines: lines,
+        amountPaid: amountPaid,
+        purchaseDateMillis: DateTime.now().millisecondsSinceEpoch,
+        paymentMethod: paymentMethod,
+      );
+    });
   }
 
   /// Maloomat badalna (model, rang, PTA, warranty, sale rate...). IMEI 1 nahi badalta (wo product ka barcode hai).

@@ -494,9 +494,8 @@ class PurchaseHistoryRepository {
   /// payments + cash rows, sab sync_queue ke saath — ek transaction. Stock bik chuka ho to rok deta hai.
   Future<void> deletePurchase(String billNo, {bool force = false}) async {
     _requireAdmin();
-    final db = await AppDatabase.instance.database;
     Purchase? deleted;
-    await db.transaction((txn) async {
+    await AppDatabase.instance.atomic((txn) async {
       final pr = await txn.query('purchases', where: 'billNo = ?', whereArgs: [billNo], limit: 1);
       if (pr.isEmpty) throw StateError('Ye bill nahi mila');
       final purchase = Purchase.fromMap(pr.first);
@@ -600,11 +599,11 @@ class PurchaseHistoryRepository {
       await _deleteCashByReference(txn, 'return:$billNo');
       await _voidLinkedPayments(txn, billNo);
       await _enqueue(txn, 'purchase', billNo, 'delete', {'billNo': billNo});
+      await AgLotsRepository.instance.deleteForPurchase(billNo); // agri: is bill ke batch
       deleted = purchase;
     });
     await _refreshAll();
     final p = deleted;
     if (p != null) await _logAudit('purchase_delete', billNo, 'total=${p.total} paid=${p.paid} supplierId=${p.supplierId ?? 'cash'}');
-    await AgLotsRepository.instance.deleteForPurchase(billNo); // agri: is bill ke batch
   }
 }

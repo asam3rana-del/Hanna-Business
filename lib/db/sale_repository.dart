@@ -184,6 +184,7 @@ class SaleRepository {
   Future<void> _notify() => AppDatabase.instance.afterCommit('sales', _emit);
 
   Future<void> _emit() async {
+    if (!_controller.hasListener) return; // koi screen sun nahi rahi: poori table parhna bekaar (bill save sust hota tha)
     final rows = await listAll();
     if (!_controller.isClosed) _controller.add(rows);
   }

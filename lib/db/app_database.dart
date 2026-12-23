@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'db_indexes.dart';
 import '../models/return_entry.dart';
 import '../services/demo_mode.dart';
 
@@ -27,7 +29,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const _dbName = 'ah_developer_kiryana_store.db';
-  static const _dbVersion = 41;
+  static const _dbVersion = 42;
 
   Database? _db;
 
@@ -107,11 +109,36 @@ class AppDatabase {
     if (db != null && db.isOpen) await db.close();
   }
 
+  /// Naya version pehli dafa khule to purane data ki poori copy (`<db>.pre_upgrade`) — upgrade mein kuch ghalat ho to
+  /// asal wapas mil sake. Data kisi NAYE version ka ho (purani app dobara laga di) to saaf paigham, data ko haath nahi.
+  static Future<void> _beforeUpgrade(String path) async {
+    final file = File(path);
+    if (!await file.exists() || await file.length() == 0) return;
+    final raw = await openDatabase(path, singleInstance: false);
+    final int v;
+    try {
+      v = await raw.getVersion();
+      if (v > 0 && v < _dbVersion) await raw.rawQuery('PRAGMA wal_checkpoint(FULL)');
+    } finally {
+      await raw.close();
+    }
+    if (v > _dbVersion) {
+      throw StateError('Ye data app ke naye version ka hai. App ka naya version install karein — data mehfooz hai. '
+          '(This data belongs to a newer app version. Please update the app; your data is safe.)');
+    }
+    if (v <= 0 || v == _dbVersion) return;
+    try {
+      final tmp = await file.copy('$path.pre_upgrade_tmp');
+      await tmp.rename('$path.pre_upgrade');
+    } catch (_) {} // jagah kam ho to bhi app khule (upgrade khud ek transaction mein hai)
+  }
+
   Future<Database> _open() async {
     final dir = await getDatabasesPath();
     final name = databaseFileName;
     final path = join(dir, name);
     _openFileName = name;
+    await _beforeUpgrade(path);
     return openDatabase(
       path,
       version: _dbVersion,
@@ -422,6 +449,7 @@ class AppDatabase {
     batch.insert('categories', {'name': 'General'});
     batch.insert('units', {'name': 'pcs'});
 
+    dbIndexesSql.forEach(batch.execute);
     await batch.commit(noResult: true);
   }
 
@@ -671,6 +699,12 @@ class AppDatabase {
       await _addColumnIfMissing(db, 'purchase_items', 'expiry', "TEXT NOT NULL DEFAULT ''");
       await db.execute(RxRepository.createSql);
       await db.execute(SaleBatchRepository.createSql);
+    }
+    if (oldVersion < 42) {
+      // v42: raftaar ke index (db_indexes.dart).
+      for (final sql in dbIndexesSql) {
+        await db.execute(sql);
+      }
     }
     // products.searchTag was added to _onCreate WITHOUT a migration step, so a database created by the
     // earliest builds (schema v1) never got the column. Found by the real-file migration test
