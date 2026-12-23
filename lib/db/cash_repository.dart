@@ -5,6 +5,7 @@ import '../models/misc_entities.dart';
 import 'app_database.dart';
 import 'day_book_repository.dart';
 import 'expense_repository.dart' show ExpenseRepository;
+import 'money_categories.dart';
 import '../sync/sync_queue_helper.dart';
 
 /// Ports CashActivity.kt (saveEntry / loadTodayTotals / loadTransactions).
@@ -12,6 +13,7 @@ import '../sync/sync_queue_helper.dart';
 /// [planCashEntry] is a PURE function so the Kotlin rules can be unit-tested
 /// (test/cash_test.dart) without a database.
 
+/// Sirf wo naam jo app khud likhti hai (ya purani entries mein hain). Dukaandar ki apni categories: [MoneyCategories].
 class CashCategories {
   CashCategories._();
 
@@ -26,23 +28,6 @@ class CashCategories {
 
   /// Mobile shop: repairing ke parts (deliver karte waqt khud likha jata hai).
   static const repairParts = 'Repair Parts';
-
-  /// Same list and order as Kotlin `expenseCategories`.
-  static const all = <String>[
-    'Food Authority License Fees',
-    'Utility Bills',
-    'Wages',
-    'Fuel Expense',
-    'Pick up Maintenance',
-    'Fines',
-    'Rent',
-    'Income Tax Fees',
-    mistriCommission,
-    agentCommission,
-    repairParts,
-    miscellaneous,
-    nonExpense,
-  ];
 
   /// Income (Cash IN) categories — profit mein "Other Income" ban kar judti hain (kharcha nahi).
   static const rentReceived = 'Rent Received';
@@ -66,9 +51,6 @@ class CashCategories {
   static bool isOwnerDrawings(String category) => category.trim() == ownerDrawings;
   static bool isOwner(String category) => owner.contains(category.trim());
 
-  /// Cash screen ki category list: pehle kharche (Cash Out), phir income (Cash In), phir malik.
-  /// (Expense screen [all] hi use karti hai — malik wali categories wahan nahi aatin.)
-  static const withIncome = <String>[...all, ...income, ...owner];
 }
 
 /// Malik wali cash rows ka reason in prefixes se shuru hota hai; Balance Sheet inhi se jorti hai.
@@ -108,10 +90,25 @@ CashEntryPlan planCashEntry({
   required String category,
   required String misc,
   required String note,
+  MoneyKind? kind,
 }) {
   final cat = category.trim();
   final m = misc.trim();
   final n = note.trim();
+  if (kind != null) {
+    // Dukaandar ki apni category: asar naam se nahi, us ki qism se.
+    final label = switch (kind) {
+      MoneyKind.expense => cat,
+      MoneyKind.income => '$incomeReasonPrefix$cat',
+      MoneyKind.owner => '${type == 'IN' ? ownerCapitalReason : ownerDrawingsReason} - $cat',
+      MoneyKind.other => cat,
+    };
+    return CashEntryPlan(
+      createsExpense: kind == MoneyKind.expense,
+      cashReason: n.isEmpty ? label : '$label | $n',
+      expenseDescription: n,
+    );
+  }
   final isIncome = type == 'IN' && CashCategories.isIncome(cat);
   final isCapital = type == 'IN' && CashCategories.isOwnerCapital(cat);
   final isDrawings = type == 'OUT' && CashCategories.isOwnerDrawings(cat);
@@ -181,21 +178,25 @@ class CashRepository {
     required String category,
     String misc = '',
     String note = '',
+    MoneyKind? kind,
   }) async {
     if (type != 'IN' && type != 'OUT') throw ArgumentError('type must be IN or OUT');
     if (method != 'cash' && method != 'bank') throw ArgumentError('method must be cash or bank');
     if (!amount.isFinite || amount <= 0) throw ArgumentError('Amount must be greater than 0');
-    if (type == 'OUT' && CashCategories.isIncome(category)) {
+    if (kind != null && !MoneyCategory.kindsFor(cashIn: type == 'IN').contains(kind)) {
+      throw ArgumentError('Ye category is taraf istemal nahi ho sakti');
+    }
+    if (kind == null && type == 'OUT' && CashCategories.isIncome(category)) {
       throw ArgumentError('Income category sirf Cash In ke liye hai');
     }
-    if (type == 'OUT' && CashCategories.isOwnerCapital(category)) {
+    if (kind == null && type == 'OUT' && CashCategories.isOwnerCapital(category)) {
       throw ArgumentError('Owner Capital sirf Cash In ke liye hai (malik ne paisa dala)');
     }
-    if (type == 'IN' && CashCategories.isOwnerDrawings(category)) {
+    if (kind == null && type == 'IN' && CashCategories.isOwnerDrawings(category)) {
       throw ArgumentError('Owner Drawings sirf Cash Out ke liye hai (ghar ke liye nikala)');
     }
 
-    final plan = planCashEntry(type: type, category: category, misc: misc, note: note);
+    final plan = planCashEntry(type: type, category: category, misc: misc, note: note, kind: kind);
     final now = DateTime.now().millisecondsSinceEpoch;
     final db = await AppDatabase.instance.database;
 

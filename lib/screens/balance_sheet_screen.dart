@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../db/balance_sheet_repository.dart';
-import '../db/cash_repository.dart' show CashCategories;
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
 
@@ -163,10 +162,10 @@ class _BalanceSheetScreenState extends State<BalanceSheetScreen> {
         padding: const EdgeInsets.fromLTRB(6, 4, 6, 20),
         child: Text(
           Loc.t(
-            'Note: record money you put into the shop as Cash In \u2192 "${CashCategories.ownerCapital}", and money taken home as Cash Out \u2192 "${CashCategories.ownerDrawings}". '
+            'Note: record money you put into the shop as Cash Received, and money taken home as Cash Out. Use your own category of the kind "Owner\'s own money" / "Taken home by owner". '
                 '"Opening balances & other" is the balancing part: opening stock, parties\' opening dues, opening cash not entered as Owner Capital, damage and rounding. '
                 'Drawings this month: Rs ${f.ownerDrawingsThisMonth.toStringAsFixed(0)}.',
-            'نوٹ: دکان میں ڈالی گئی رقم کیش اِن \u2192 "${CashCategories.ownerCapital}" میں، اور گھر لے جائی گئی رقم کیش آؤٹ \u2192 "${CashCategories.ownerDrawings}" میں لکھیں۔ '
+            'نوٹ: دکان میں ڈالی گئی رقم کیش وصول میں، اور گھر لے جائی گئی رقم کیش آؤٹ میں لکھیں۔ کیٹیگری بناتے وقت "مالک کا اپنا پیسہ" / "مالک نے گھر کے لیے نکالا" چنیں۔ '
                 '"ابتدائی بیلنس اور دیگر" حساب شدہ حصہ ہے: ابتدائی اسٹاک، پارٹیوں کے ابتدائی بقایا، نقصان اور rounding۔ '
                 'اس مہینے گھر کے لیے نکالا: Rs ${f.ownerDrawingsThisMonth.toStringAsFixed(0)}۔',
           ),

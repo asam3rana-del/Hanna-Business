@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../db/expense_repository.dart';
+import '../db/money_categories.dart';
 import '../models/misc_entities.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
+import '../widgets/money_category_picker.dart';
 
 /// Mirrors ExpenseActivity.kt — record an expense (paid from cash or bank),
 /// see today's / this month's totals and the latest 50 expenses. All roles
@@ -23,17 +25,13 @@ class ExpenseScreen extends StatefulWidget {
 class _ExpenseScreenState extends State<ExpenseScreen> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
-  final _miscDesc = TextEditingController();
 
   String _method = 'cash';
-  String _category = ExpenseCategories.all.first;
-  bool _miscOpen = false; // "Add description" expanded
+  MoneyCategory? _category;
   bool _saving = false; // double-tap guard
 
   ExpenseTotals _totals = const ExpenseTotals(0, 0);
   List<Expense> _recent = const [];
-
-  bool get _isMisc => _category == ExpenseCategories.miscellaneous;
 
   @override
   void initState() {
@@ -45,7 +43,6 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
   void dispose() {
     _amount.dispose();
     _note.dispose();
-    _miscDesc.dispose();
     super.dispose();
   }
 
@@ -73,23 +70,25 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
       _toast(Loc.t('Enter a valid amount', 'صحیح رقم لکھیں'));
       return;
     }
+    final category = _category;
+    if (category == null) {
+      _toast(Loc.t('Choose a category or make a new one', 'کیٹیگری چنیں یا نئی بنائیں'));
+      return;
+    }
     setState(() => _saving = true);
     try {
       await ExpenseRepository.instance.save(
         amount: amt,
-        category: _category,
+        category: category.name,
         method: _method,
-        misc: _miscDesc.text,
         note: _note.text,
       );
       if (!mounted) return;
       _toast(Loc.t('Saved', 'محفوظ ہو گیا'));
       _amount.clear();
       _note.clear();
-      _miscDesc.clear();
       setState(() {
-        _miscOpen = false;
-        _category = ExpenseCategories.all.first;
+        _category = null;
         _method = 'cash';
       });
       await _reload();
@@ -256,8 +255,6 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
       );
 
   Widget _form(AppPalette p) {
-    final showToggle = _isMisc && !_miscOpen && _miscDesc.text.trim().isEmpty;
-    final showDesc = _isMisc && (_miscOpen || _miscDesc.text.trim().isNotEmpty);
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: _cardDeco(p, 24),
@@ -272,38 +269,11 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
         ),
         const SizedBox(height: 14),
         _label(p, Loc.t('Expense Category', 'خرچہ کیٹیگری')),
-        _dropdown(p, _category, ExpenseCategories.all, (v) => setState(() => _category = v)),
+        MoneyCategoryPicker(cashIn: false, expenseOnly: true, selected: _category, onChanged: (c) => setState(() => _category = c)),
         const SizedBox(height: 14),
         _label(p, Loc.t('Paid From', 'کہاں سے ادا کیا')),
         _dropdown(p, _method, const ['cash', 'bank'], (v) => setState(() => _method = v)),
         const SizedBox(height: 14),
-        if (showToggle)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: InkWell(
-              onTap: () => setState(() => _miscOpen = true),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.text_fields, size: 13, color: p.teal),
-                  const SizedBox(width: 6),
-                  Text(Loc.t('Add description', 'تفصیل شامل کریں'),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: p.teal)),
-                ]),
-              ),
-            ),
-          ),
-        if (showDesc) ...[
-          TextField(
-            controller: _miscDesc,
-            style: TextStyle(color: p.textDark),
-            minLines: 2,
-            maxLines: 4,
-            onChanged: (_) => setState(() {}),
-            decoration: _fieldDeco(p, Loc.t('Describe this expense', 'اس خرچے کی تفصیل لکھیں')),
-          ),
-          const SizedBox(height: 14),
-        ],
         TextField(
           controller: _note,
           style: TextStyle(color: p.textDark),

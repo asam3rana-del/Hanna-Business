@@ -4,18 +4,6 @@ import 'package:ah_developer_kiryana_store/db/cash_repository.dart';
 import 'package:ah_developer_kiryana_store/db/expense_repository.dart';
 
 void main() {
-  test('Expense category list matches Kotlin + Mistri Commission (+ Agent = 13 items, Misc last)', () {
-    expect(ExpenseCategories.all.length, 13);
-    expect(ExpenseCategories.all.first, 'Food Authority License Fees');
-    expect(ExpenseCategories.all.last, ExpenseCategories.miscellaneous);
-    expect(ExpenseCategories.all, containsAll(['Salaries', 'Zakat']));
-  });
-
-  test('Expense list differs from Cash list (no Non-expense here)', () {
-    expect(ExpenseCategories.all.contains(CashCategories.nonExpense), isFalse);
-    expect(CashCategories.all.contains('Salaries'), isFalse);
-  });
-
   test('cash row reason and reference format', () {
     expect(expenseCashReason('Rent'), 'Expense: Rent');
     expect(expenseCashReason(''), 'Expense');

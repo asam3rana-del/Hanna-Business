@@ -155,6 +155,29 @@ void main() {
     await expectLater(repo.updateArticleInfo(a, design: 'WW 990'), throwsStateError);
   });
 
+  test('exchange 2 suit: nayi line ki laagat poori (ek ki nahi)', () async {
+    await repo.createArticle(suit, opening: {'Maroon': 3, 'Black': 3});
+    final a = (await repo.articles()).single;
+    final from = a.variants[0].product, to = a.variants[1].product;
+    final inv = await SaleRepository.instance.saveSale(
+      lines: [
+        SaleLine(itemName: from.name, barcode: from.barcode, qty: 2, unit: from.unit, unitPrice: from.salePrice, cost: from.cost * 2, amount: from.salePrice * 2),
+      ],
+      customerName: '',
+      discountInput: 0,
+      paidInput: from.salePrice * 2,
+      saleType: 'retail',
+      saleDateMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    final db = await AppDatabase.instance.database;
+    final item = (await db.query('sale_items', where: 'invoice=?', whereArgs: [inv])).single;
+    final r = await repo.exchange(invoice: inv, saleItemId: item['id'] as int, newItem: to, qty: 2);
+    expect(r.error, isNull);
+    final line = (await db.query('sale_items', where: 'invoice=?', whereArgs: [r.newInvoice])).single;
+    expect(to.cost, greaterThan(0));
+    expect([line['qty'], line['cost']], [2, to.cost * 2]);
+  });
+
   test('exchange: purana rang stock mein wapas, naya nikla, nayi bill, farq sahi', () async {
     await repo.createArticle(suit, opening: {'Maroon': 2, 'Black': 2});
     var a = (await repo.articles()).single;

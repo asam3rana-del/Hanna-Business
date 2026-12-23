@@ -16,6 +16,17 @@
 ## Cloth Shop
 - **Unstitched Suits** (design aur rang), **Than / Gaz Kapra** (gaz ya meter mein bikta hai), **Cloth Stock** (kaunse rang mangwane hain), **Suit Exchange**.
 
+## Dashboard (har karobar)
+- **4 card:** kul sale (aaj ki bhi), bill, ausat bill, net munafa (sirf Admin) aur pichhli muddat se % farq.
+- **Sale vs Expenses:** 30 din / 3 mahine / saal; chart par ungli rakhein to asal raqam. Net munafa = sale - laagat + income - kharcha.
+- **Live Sales:** aakhri 5 bill. **Top Selling Items:** raqam ke hisaab se; ek item ke saare size / rang ek line mein.
+- Us ke saath karobar ka apna board: khatam size, repairing, expiry ya advance orders.
+- Tablet aur PC par baayen menu. Cashier ko sirf aaj ki sale, Manager ko net munafa nahi.
+
+## Kharcha aur cash ki categories
+- Pehle se koi category nahi. **Expenses** ya **Cash & Bank** mein **New category** se apni banayein; hatane ke liye category ko der tak dabayein (purani entries nahi mitteen).
+- Cash mein category banate waqt qism chunein: **Income** (munafe mein jama), **Expense** (munafe se kam), **Owner** (malik ka paisa), **Only money moving** (bank transfer waghera).
+
 ## Garments Shop (ready-made)
 - **Garment Articles › New Article:** article, brand, kis ke liye (Gents / Ladies / Boys / Girls / Baby), qism, rang aur size. `S-XXL` likhne se beech ke sab size khud aa jate hain; kamar, collar, bachon ke saal / mahine ke button bhi hain. Har rang aur size ka apna barcode aur stock.
 - **Purchase › By article:** poora chart ek dafa. Maal set mein aaye to **Fill by set** (maslan S1 M2 L2 XL1, 3 set) sab khane khud bhar deta hai.

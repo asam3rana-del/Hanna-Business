@@ -217,7 +217,7 @@ class ClothRepository {
             qty: back,
             unit: newItem.unit,
             unitPrice: price,
-            cost: newItem.cost,
+            cost: newItem.cost * back, // poori line ki laagat (ek ki nahi)
             amount: back * price,
             mainUnit: newItem.unit,
           ),

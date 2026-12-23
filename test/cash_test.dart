@@ -54,12 +54,6 @@ void main() {
     expect(p.expenseDescription, '');
   });
 
-  test('category list matches Kotlin + Mistri Commission (+ Agent, Repair Parts = 13 items, non-expense last)', () {
-    expect(CashCategories.all.length, 13);
-    expect(CashCategories.all.last, CashCategories.nonExpense);
-    expect(CashCategories.all.first, 'Food Authority License Fees');
-  });
-
   test('Expense.method defaults to cash and round-trips', () {
     final e = Expense(category: 'Rent', description: '', amount: 5, createdAt: 1, method: 'bank');
     expect(Expense.fromMap(e.toMap()).method, 'bank');
@@ -78,11 +72,5 @@ void main() {
     final p = planCashEntry(type: 'OUT', category: CashCategories.ownerDrawings, misc: '', note: '');
     expect(p.createsExpense, isFalse);
     expect(p.cashReason, ownerDrawingsReason);
-  });
-
-  test('Owner categories are on the Cash screen but not in the Expense list', () {
-    expect(CashCategories.withIncome, containsAll(CashCategories.owner));
-    expect(CashCategories.all, isNot(contains(CashCategories.ownerCapital)));
-    expect(CashCategories.all, isNot(contains(CashCategories.ownerDrawings)));
   });
 }

@@ -13,27 +13,10 @@ import '../sync/sync_queue_helper.dart';
 /// deleted together in ONE transaction (Kotlin audit #4), so Cash in Hand and
 /// the expense list can never disagree.
 
-/// Expense screen categories — same list and order as Kotlin ExpenseActivity.
-/// (CashActivity has its own, slightly different list: no Salaries/Zakat, plus
-/// "Non-expense" — see CashCategories.)
+/// Wo category jo app khud likhti hai. Dukaandar ki apni list: MoneyCategories (money_categories.dart).
 class ExpenseCategories {
   ExpenseCategories._();
   static const miscellaneous = 'Miscellaneous';
-  static const all = <String>[
-    'Food Authority License Fees',
-    'Utility Bills',
-    'Wages',
-    'Salaries',
-    'Fuel Expense',
-    'Pick up Maintenance',
-    'Fines',
-    'Rent',
-    'Income Tax Fees',
-    'Zakat',
-    'Mistri Commission',
-    'Agent Commission',
-    miscellaneous,
-  ];
 }
 
 class ExpenseTotals {

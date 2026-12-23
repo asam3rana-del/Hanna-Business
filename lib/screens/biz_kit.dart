@@ -5,6 +5,7 @@ import '../db/ag_lots_repository.dart';
 import '../db/ag_records_repository.dart';
 import '../db/agri_repository.dart';
 import '../db/cloth_repository.dart';
+import '../db/dashboard_board_repository.dart' show TopGroup;
 import '../db/mobile_repository.dart';
 import '../db/repair_repository.dart';
 import '../db/rx_repository.dart';
@@ -251,6 +252,10 @@ class BizDash {
 
   /// Button par laal ginti: link id -> number.
   final Map<String, int> badges;
+
+  /// Ek item ke saare size / rang (dashboard ki "top" table mein ek line). [openItem] us ki screen.
+  final List<TopGroup> groups;
+  final Widget Function(String key)? openItem;
   const BizDash({
     required this.figures,
     required this.kpis,
@@ -260,6 +265,8 @@ class BizDash {
     required this.boardOpen,
     required this.cards,
     this.badges = const {},
+    this.groups = const [],
+    this.openItem,
   });
 }
 
@@ -327,7 +334,12 @@ Future<BizDash?> loadBizDash() async {
             _restock(a.title, a.outOfStock.map((v) => v.label), a.low.map((v) => v.label), agG(a.group),
                 Loc.t('${a.variants.length} sizes', '${a.variants.length} سائز'), () => AgriItemScreen(itemKey: a.key)),
         ],
-        badges: {'ag_items': out, 'ag_expiry': expiring},
+        badges: {'ag_items': out, 'ag_expiry': expiring, 'ag_quotes': quotes},
+        groups: [
+          for (final a in items)
+            TopGroup(key: a.key, name: a.item, brand: a.company, category: agG(a.group), products: [for (final v in a.variants) v.product]),
+        ],
+        openItem: (k) => AgriItemScreen(itemKey: k),
       );
     case Business.cloth:
       final list = await ClothRepository.instance.articles();
@@ -375,6 +387,16 @@ Future<BizDash?> loadBizDash() async {
                 () => ClothArticleScreen(articleKey: a.key)),
         ],
         badges: {'cloth_stock': out},
+        groups: [
+          for (final a in list)
+            TopGroup(
+                key: a.key,
+                name: a.design,
+                brand: a.brand,
+                category: a.fabric.isNotEmpty ? a.fabric : Loc.t(ClothKind.english(a.kind), ClothKind.urdu(a.kind)),
+                products: [for (final v in a.variants) v.product]),
+        ],
+        openItem: (k) => ClothArticleScreen(articleKey: k),
       );
     case Business.garments || Business.footwear:
       final list = await ShoeRepository.instance.articles();
@@ -406,6 +428,11 @@ Future<BizDash?> loadBizDash() async {
                 SizedKind.t('${_n(a.totalPairs)} pairs', '${_n(a.totalPairs)} جوڑے'), () => ShoeArticleScreen(articleKey: a.key)),
         ],
         badges: {Business.isGarments ? 'garments' : 'shoes': out},
+        groups: [
+          for (final a in list)
+            TopGroup(key: a.key, name: a.article, brand: a.brand, category: a.category, products: [for (final v in a.variants) v.product]),
+        ],
+        openItem: (k) => ShoeArticleScreen(articleKey: k),
       );
     case Business.mobile:
       final m = MobileRepository.instance;

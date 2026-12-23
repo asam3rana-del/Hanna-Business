@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../db/cash_repository.dart';
+import '../db/money_categories.dart';
 import '../models/misc_entities.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
+import '../widgets/money_category_picker.dart';
 import 'cash_register_screen.dart';
 import '../services/permissions.dart';
 import '../widgets/permission_guard.dart';
@@ -25,17 +27,14 @@ class CashScreen extends StatefulWidget {
 class _CashScreenState extends State<CashScreen> {
   final _amount = TextEditingController();
   final _reason = TextEditingController();
-  final _miscDesc = TextEditingController();
 
   String _method = 'cash';
-  String _category = CashCategories.all.first;
-  bool _miscOpen = false; // "Add description" expanded
+  bool _cashIn = true; // Cash In (wasool) ya Cash Out
+  MoneyCategory? _category;
   bool _saving = false; // double-tap guard (Kotlin FIX: duplicate entry)
 
   CashTotals _totals = const CashTotals(0, 0);
   List<CashTransaction> _recent = const [];
-
-  bool get _isMisc => _category == CashCategories.miscellaneous;
 
   @override
   void initState() {
@@ -47,7 +46,6 @@ class _CashScreenState extends State<CashScreen> {
   void dispose() {
     _amount.dispose();
     _reason.dispose();
-    _miscDesc.dispose();
     super.dispose();
   }
 
@@ -68,31 +66,34 @@ class _CashScreenState extends State<CashScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  Future<void> _save(String type) async {
+  Future<void> _save() async {
     if (_saving) return;
     final amt = double.tryParse(_amount.text.trim());
     if (amt == null || !amt.isFinite || amt <= 0) {
       _toast(Loc.t('Enter a valid amount', 'صحیح رقم لکھیں'));
       return;
     }
+    final category = _category;
+    if (category == null) {
+      _toast(Loc.t('Choose a category or make a new one', 'کیٹیگری چنیں یا نئی بنائیں'));
+      return;
+    }
     setState(() => _saving = true);
     try {
       await CashRepository.instance.save(
-        type: type,
+        type: category.cashIn ? 'IN' : 'OUT',
         amount: amt,
         method: _method,
-        category: _category,
-        misc: _miscDesc.text,
+        category: category.name,
+        kind: category.kind,
         note: _reason.text,
       );
       if (!mounted) return;
       _toast(Loc.t('Saved', 'محفوظ ہو گیا'));
       _amount.clear();
       _reason.clear();
-      _miscDesc.clear();
       setState(() {
-        _miscOpen = false;
-        _category = CashCategories.all.first;
+        _category = null;
       });
       await _reload();
     } catch (e) {
@@ -239,13 +240,17 @@ class _CashScreenState extends State<CashScreen> {
   }
 
   Widget _form(AppPalette p) {
-    final showToggle = _isMisc && !_miscOpen && _miscDesc.text.trim().isEmpty;
-    final showDesc = _isMisc && (_miscOpen || _miscDesc.text.trim().isNotEmpty);
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: _cardDeco(p, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(Loc.t('New Entry', 'نئی انٹری'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: p.textDark)),
+        const SizedBox(height: 12),
+        Row(children: [
+          _side(p, Icons.south_west, Loc.t('Cash Received', 'کیش وصول'), true, p.flatTealFg),
+          const SizedBox(width: 10),
+          _side(p, Icons.north_east, Loc.t('Cash Out', 'کیش آؤٹ'), false, p.red),
+        ]),
         const SizedBox(height: 14),
         TextField(
           controller: _amount,
@@ -259,53 +264,46 @@ class _CashScreenState extends State<CashScreen> {
         const SizedBox(height: 14),
         Text(Loc.t('Category', 'کیٹیگری'),
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: p.textDark)),
-        const SizedBox(height: 2),
-        Text(
-            Loc.t('Expense categories: Cash Out • Rent Received / Other Income: Cash In',
-                'خرچے: کیش آؤٹ • کرایہ وصول / دیگر آمدنی: کیش اِن'),
-            style: TextStyle(fontSize: 11, color: p.textMuted)),
         const SizedBox(height: 10),
-        _dropdown(p, _category, CashCategories.withIncome, (v) => setState(() => _category = v)),
+        MoneyCategoryPicker(cashIn: _cashIn, selected: _category, onChanged: (c) => setState(() => _category = c)),
         const SizedBox(height: 14),
-        if (showToggle)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: InkWell(
-              onTap: () => setState(() => _miscOpen = true),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.text_fields, size: 13, color: p.teal),
-                  const SizedBox(width: 6),
-                  Text(Loc.t('Add description', 'تفصیل شامل کریں'),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: p.teal)),
-                ]),
-              ),
-            ),
-          ),
-        if (showDesc) ...[
-          TextField(
-            controller: _miscDesc,
-            style: TextStyle(color: p.textDark),
-            minLines: 2,
-            maxLines: 4,
-            onChanged: (_) => setState(() {}),
-            decoration: _fieldDeco(p, Loc.t('Describe this expense', 'اس خرچے کی تفصیل لکھیں')),
-          ),
-          const SizedBox(height: 14),
-        ],
         TextField(
           controller: _reason,
           style: TextStyle(color: p.textDark),
           decoration: _fieldDeco(p, Loc.t('Reason / Note (optional)', 'وجہ / نوٹ (اختیاری)')),
         ),
         const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: _actionBtn(Loc.t('CASH IN', 'کیش ان'), p.flatTealFg, () => _save('IN'))),
-          const SizedBox(width: 12),
-          Expanded(child: _actionBtn(Loc.t('CASH OUT', 'کیش آؤٹ'), p.red, () => _save('OUT'))),
-        ]),
+        SizedBox(
+          width: double.infinity,
+          child: _cashIn
+              ? _actionBtn(Loc.t('SAVE CASH RECEIVED', 'کیش وصول محفوظ کریں'), p.flatTealFg, _save)
+              : _actionBtn(Loc.t('SAVE CASH OUT', 'کیش آؤٹ محفوظ کریں'), p.red, _save),
+        ),
       ]),
+    );
+  }
+
+  /// Wasool ya kharch: dono ki categories alag.
+  Widget _side(AppPalette p, IconData icon, String label, bool cashIn, Color color) {
+    final on = _cashIn == cashIn;
+    return Expanded(
+      child: OutlinedButton.icon(
+        onPressed: on
+            ? () {}
+            : () => setState(() {
+                  _cashIn = cashIn;
+                  _category = null;
+                }),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          foregroundColor: on ? color : p.textMuted,
+          backgroundColor: on ? color.withValues(alpha: 0.12) : null,
+          side: BorderSide(color: on ? color : p.border, width: on ? 1.6 : 1),
+        ),
+        icon: Icon(icon, size: 18),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
     );
   }
 

@@ -8,7 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 class DesktopPrefs {
   DesktopPrefs._();
 
-  static bool get isDesktop => !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+  /// Test mein tablet / phone ka layout dekhne ke liye (test khud Linux par chalta hai).
+  @visibleForTesting
+  static bool? debugIsDesktop;
+
+  static bool get isDesktop => debugIsDesktop ?? _platformDesktop;
+  static final bool _platformDesktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
   /// Is se chauri window par sidebar + PC layout; tang window (ya phone) par purana mobile layout.
   static const double shellMinWidth = 1000;
