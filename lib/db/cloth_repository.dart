@@ -2,6 +2,7 @@ import '../models/cloth.dart';
 import '../models/product.dart';
 import '../models/sale.dart';
 import '../services/session.dart';
+import '../utils/exchange_rate.dart';
 import '../sync/device_tag.dart';
 import 'app_database.dart';
 import 'product_repository.dart';
@@ -210,7 +211,18 @@ class ClothRepository {
         if (c.isNotEmpty) customerName = (c.first['name'] as String?) ?? '';
       }
       final onCredit = sale.customerId != null && customerName.isNotEmpty && sale.paid < sale.total - 0.5;
-      final price = (newPrice != null && newPrice.isFinite && newPrice >= 0) ? newPrice : newItem.salePrice;
+      final oldProduct = await ProductRepository.instance.find(old.barcode);
+      final was = oldProduct == null ? null : ClothVariant.fromProduct(oldProduct), now = ClothVariant.fromProduct(newItem);
+      final sums = await db.rawQuery('SELECT SUM(amount) AS t FROM sale_items WHERE invoice=?', [invoice]);
+      final price = (newPrice != null && newPrice.isFinite && newPrice >= 0)
+          ? newPrice
+          : exchangeRate(
+              sale: sale,
+              old: old,
+              lineSum: (sums.first['t'] as num?)?.toDouble() ?? 0,
+              oldProduct: oldProduct,
+              newItem: newItem,
+              sameArticle: was != null && now != null && was.articleKey == now.articleKey);
 
       final ret = await SaleRepository.instance.returnSaleItems(invoice, {saleItemId: back});
       final newTotal = (price * back).roundToDouble();
@@ -230,7 +242,7 @@ class ClothRepository {
         customerName: customerName,
         discountInput: 0,
         paidInput: onCredit ? 0 : newTotal,
-        saleType: 'retail',
+        saleType: sale.saleType,
         saleDateMillis: DateTime.now().millisecondsSinceEpoch,
         overrideCreditLimit: true,
       );
@@ -259,8 +271,9 @@ class ClothRepository {
     final t = now ?? DateTime.now();
     final from = DateTime(t.year, t.month, t.day).subtract(Duration(days: days - 1)).millisecondsSinceEpoch;
     final rows = await db.rawQuery(
-      'SELECT si.barcode AS barcode, SUM(si.qty) AS q, SUM(si.amount) AS amt FROM sale_items si '
+      'SELECT si.barcode AS barcode, SUM(si.qty) AS q, SUM(si.amount * CASE WHEN t.a > 0.009 THEN s.total / t.a ELSE 1 END) AS amt FROM sale_items si '
       'JOIN sales s ON s.invoice = si.invoice '
+      'JOIN (SELECT invoice, SUM(amount) AS a FROM sale_items GROUP BY invoice) t ON t.invoice = s.invoice ' // bill ka discount
       "WHERE s.status != 'returned' AND s.createdAt >= ? GROUP BY si.barcode",
       [from],
     );

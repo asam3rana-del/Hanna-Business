@@ -51,6 +51,26 @@ void main() {
     expect(SyncQueueHelper.isSyncedAppSettingKey(MoneyCategories.settingKey), isTrue);
   });
 
+  test('cashier ki banai category isi device par rehti hai, cloud queue mein nahi jati', () async {
+    await open();
+    await MoneyCategories.add('Bijli', MoneyKind.expense, cashIn: false);
+    final db = await AppDatabase.instance.database;
+    Future<int> queued() async => (await db.query('sync_queue', where: "entityType='app_setting'")).length;
+    final before = await queued();
+    expect(before, greaterThan(0));
+    Session.role = 'cashier';
+    await MoneyCategories.add('Chai', MoneyKind.expense, cashIn: false);
+    expect(await queued(), before);
+    expect((await MoneyCategories.list(cashIn: false)).map((c) => c.name), ['Bijli', 'Chai']);
+    await expectLater(MoneyCategories.add('bijli', MoneyKind.expense, cashIn: false), throwsArgumentError);
+    Session.role = 'admin';
+    await MoneyCategories.add('Chai Pani', MoneyKind.expense, cashIn: false);
+    expect(MoneyCategories.parse('${(await db.query('app_settings', where: 'key=?', whereArgs: ['money_categories'])).single['value']}').map((c) => c.name),
+        ['Bijli', 'Chai Pani']);
+    await MoneyCategories.remove((await MoneyCategories.list(cashIn: false)).firstWhere((c) => c.name == 'Chai'));
+    expect((await MoneyCategories.list(cashIn: false)).map((c) => c.name), ['Bijli', 'Chai Pani']);
+  });
+
   test('har qism ka munafa aur balance sheet par asar', () async {
     await open();
     Future<void> save(String type, String name, MoneyKind k, double amount) =>

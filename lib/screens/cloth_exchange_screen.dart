@@ -8,6 +8,7 @@ import '../models/sale.dart';
 import '../models/cloth.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
+import '../utils/exchange_rate.dart';
 import '../utils/loc.dart';
 
 /// Exchange (suit ka rang / design badalna): bill chunein -> wapas aane wala item -> naya rang / design.
@@ -82,6 +83,20 @@ class _ClothExchangeScreenState extends State<ClothExchangeScreen> {
     final lineSum = _items.fold(0.0, (a, i) => a + i.amount);
     final scale = lineSum > 0.009 ? s.total / lineSum : 1.0;
     return o.amount * scale;
+  }
+
+  /// Naye item ka rate (fi unit) — wohi hisaab jo bill save karte waqt lagta hai.
+  double _newRate() {
+    final s = _sale, o = _old, n = _new;
+    if (s == null || o == null || n == null) return 0;
+    final was = _variantOf(o.barcode);
+    return exchangeRate(
+        sale: s,
+        old: o,
+        lineSum: _items.fold(0.0, (a, i) => a + i.amount),
+        oldProduct: was?.product,
+        newItem: n.product,
+        sameArticle: was?.articleKey == n.articleKey);
   }
 
   Future<void> _confirm() async {
@@ -290,7 +305,7 @@ class _ClothExchangeScreenState extends State<ClothExchangeScreen> {
   Widget _summary(AppPalette p) {
     final o = _old, n = _new;
     final back = _estReturn();
-    final price = (n?.product.salePrice ?? 0) * (o?.qty ?? 1);
+    final price = _newRate() * (o?.qty ?? 1);
     final d = price - back;
     final ready = o != null && n != null && !_busy;
     return SafeArea(

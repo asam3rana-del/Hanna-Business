@@ -8,6 +8,7 @@ import 'package:ah_developer_kiryana_store/db/app_database.dart';
 import 'package:ah_developer_kiryana_store/db/product_repository.dart';
 import 'package:ah_developer_kiryana_store/db/sale_repository.dart';
 import 'package:ah_developer_kiryana_store/db/shoe_repository.dart';
+import 'package:ah_developer_kiryana_store/models/product.dart';
 import 'package:ah_developer_kiryana_store/models/shoe.dart';
 import 'package:ah_developer_kiryana_store/services/session.dart';
 
@@ -309,5 +310,43 @@ void main() {
     );
     final old2 = await repo.oldStock(days: 90);
     expect(old2.map((x) => x.variant.size), ['7']);
+  });
+
+  test('exchange ka rate: usi article ka doosra size = jo diya tha wohi; wholesale bill = wholesale rate', () async {
+    await repo.createArticle(const ShoeArticleDraft(article: '821', brand: 'Bata', colors: ['Black', 'Brown'], sizes: ['7', '8', '9'], cost: 1800, salePrice: 2500, wholesalePrice: 2000),
+        opening: {'Black|8': 5, 'Black|9': 5, 'Brown|7': 5});
+    await repo.createArticle(const ShoeArticleDraft(article: 'Doosra', colors: ['Red'], sizes: ['8'], cost: 900, salePrice: 1700, wholesalePrice: 1300),
+        opening: {'Red|8': 5});
+    final all = await repo.articles();
+    final a = all.firstWhere((x) => x.article != 'Doosra');
+    final eight = a.cell('Black', '8')!.product, nine = a.cell('Black', '9')!.product;
+    final other = all.firstWhere((x) => x.article == 'Doosra').cell('Red', '8')!.product;
+    final db = await AppDatabase.instance.database;
+    Future<ShoeExchangeResult> go(double rate, double discount, String type, Product to) async {
+      final inv = await SaleRepository.instance.saveSale(
+          lines: [SaleLine(itemName: eight.name, barcode: eight.barcode, qty: 1, unit: eight.unit, unitPrice: rate, cost: eight.cost, amount: rate)],
+          customerName: '', discountInput: discount, paidInput: rate - discount, saleType: type, saleDateMillis: DateTime.now().millisecondsSinceEpoch);
+      final id = (await db.query('sale_items', where: 'invoice=?', whereArgs: [inv])).single['id'] as int;
+      return repo.exchange(invoice: inv, saleItemId: id, newItem: to);
+    }
+
+    final size = await go(eight.salePrice, 300, 'retail', nine); // bill par Rs 300 discount tha
+    expect([size.newTotal, size.difference], [eight.salePrice - 300, 0]);
+    final whole = await go(2000, 0, 'wholesale', other);
+    expect([whole.newTotal, whole.difference], [1300, -700]);
+    expect((await db.query('sales', where: 'invoice=?', whereArgs: [whole.newInvoice])).single['saleType'], 'wholesale');
+    expect((await go(eight.salePrice, 0, 'retail', other)).newTotal, 1700);
+  });
+
+  test('article delete ho jaye to bhi uski purani bikri munafe mein rehti hai', () async {
+    await repo.createArticle(draft, opening: {'Black|8': 5});
+    final p = (await repo.articles()).single.cell('Black', '8')!.product;
+    await SaleRepository.instance.saveSale(
+        lines: [SaleLine(itemName: p.name, barcode: p.barcode, qty: 1, unit: p.unit, unitPrice: 2500, cost: 1800, amount: 2500)],
+        customerName: '', discountInput: 0, paidInput: 2500, saleType: 'retail', saleDateMillis: DateTime.now().millisecondsSinceEpoch);
+    await (await AppDatabase.instance.database).delete('products');
+    final n = DateTime.now();
+    final r = await repo.profit(from: DateTime(n.year, n.month, n.day), to: n.add(const Duration(days: 1)));
+    expect([r.single.title, r.single.profit], ['Deleted articles', 700]);
   });
 }

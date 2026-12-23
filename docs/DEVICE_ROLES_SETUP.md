@@ -5,7 +5,8 @@ Cloud Functions ke liye Firebase **Blaze** plan (card) chahiye. Ye raasta sirf *
 ## Idea
 Har device ka `branch_members/{uid}` document pehle se hai (branch ke liye). Us mein ek **optional `role`** field (`admin`, `manager`, `cashier`) Firebase Console se likhein. `firebase/firestore.device-roles.rules` us role ko server par force karta hai.
 
-- `role` **na ho** (ya `admin` / `manager`) = bilkul aaj jaisa, poori access. Isliye rollout mein koi purana device nahi tootta.
+- `role = manager`: sab kuch, siwaye staff ke login / role / access (`users`) badalne ke — wo sirf admin device.
+- `role` **na ho** (ya `admin`) = bilkul aaj jaisa, poori access. Isliye rollout mein koi purana device nahi tootta.
 - `role = cashier`:
   - sirf till ki collections **padh** sakta hai (customers, products, sales, payments, expenses, cash, units, categories, returns, stock movements, settings, shell, due follow-ups). `users` (password hashes), suppliers, purchases, payroll, rent, utility bills, zakat **nahi**.
   - sale / payment / expense / cash / return / stock movement / customer / cash register / follow-up **bana aur badal** sakta hai.

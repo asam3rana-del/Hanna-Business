@@ -9,6 +9,8 @@ rules_version = '2';
 //   - create/update only sales, payments, expenses, cash, returns, stock movements, shell, customers, cash_register,
 //     due_followups; products only stock/updatedAt/appliedOps (increments), customers never creditLimit /
 //     openingBalance / stuckBalance
+// role = "manager": everything in the branch except writing `users` (staff logins, roles, access) - admin device only.
+// Cashier also:
 //   - never delete and never write a tombstone (_deleted: true) - this app deletes by tombstone, not real delete
 // The role belongs to the DEVICE (its anonymous UID), not to a person. Clients cannot write branch_members.
 // Residual risk: a modified cashier app can still write wrong amounts inside its own branch (rules cannot
@@ -57,6 +59,8 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/branch_members/$(request.auth.uid)).data.get('role', 'admin');
     }
     function isCashier() { return myRole() == 'cashier'; }
+    // Staff ke login / role / access sirf admin device badal sakta hai (manager khud ko admin na bana sake).
+    function usersLocked(collection) { return collection == 'users' && myRole() != 'admin'; }
 
     function notTombstone() { return request.resource.data.get('_deleted', false) != true; }
     function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
@@ -167,13 +171,16 @@ service cloud.firestore {
                    && (!isCashier() || cashierReadable(collection));
       allow create: if isSignedIn() && isSyncedCollection(collection)
                      && hasBranchId() && isMyBranch(request.resource.data.branchId)
-                     && (!isCashier() || cashierMayCreate(collection));
+                     && (!isCashier() || cashierMayCreate(collection))
+                     && !usersLocked(collection);
       allow update: if isSignedIn() && isSyncedCollection(collection)
                      && hasBranchId() && branchIdUnchanged()
                      && isMyBranch(resource.data.branchId)
-                     && (!isCashier() || cashierMayUpdate(collection));
+                     && (!isCashier() || cashierMayUpdate(collection))
+                     && !usersLocked(collection);
       allow delete: if isSignedIn() && isSyncedCollection(collection)
-                     && isMyBranch(resource.data.branchId) && !isCashier();
+                     && isMyBranch(resource.data.branchId) && !isCashier()
+                     && !usersLocked(collection);
     }
 
     // Crash reports: app ki ghalti (stack trace) developer ko — sirf banana, branch member device, chhota text,

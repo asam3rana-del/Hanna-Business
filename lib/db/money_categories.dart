@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../services/session.dart';
 import 'user_repository.dart';
 
 /// Dukaandar ki apni categories (Expenses aur Cash In / Cash Out). Pehle se bani koi list nahi: "+ Nayi category" se
@@ -51,6 +52,10 @@ class MoneyCategories {
   MoneyCategories._();
   static const settingKey = 'money_categories';
 
+  /// Cashier ki banai hui: sirf isi device par, sync nahi. (Settings cloud par sirf admin / manager likh sakte hain;
+  /// cashier ki entry server rad karta.) Kharcha khud apni category ke naam ke saath sync hota hai.
+  static const localKey = 'money_categories_local';
+
   static List<MoneyCategory> parse(String? raw) {
     if (raw == null || raw.trim().isEmpty) return const [];
     try {
@@ -61,7 +66,12 @@ class MoneyCategories {
     }
   }
 
-  static Future<List<MoneyCategory>> all() async => parse(await UserRepository.instance.getSetting(settingKey));
+  static Future<List<MoneyCategory>> _read(String key) async => parse(await UserRepository.instance.getSetting(key));
+
+  static Future<List<MoneyCategory>> all() async {
+    final shared = await _read(settingKey);
+    return [...shared, for (final c in await _read(localKey)) if (!shared.any((x) => _same(x, c.name, c.cashIn))) c];
+  }
 
   /// Naam se tarteeb.
   static Future<List<MoneyCategory>> list({required bool cashIn, Set<MoneyKind>? kinds}) async =>
@@ -70,21 +80,26 @@ class MoneyCategories {
 
   static bool _same(MoneyCategory a, String name, bool cashIn) => a.cashIn == cashIn && a.name.toLowerCase() == name.toLowerCase();
 
-  static Future<void> _write(List<MoneyCategory> l) =>
-      UserRepository.instance.setSetting(settingKey, jsonEncode([for (final c in l) c.toJson()]));
+  static Future<void> _write(String key, List<MoneyCategory> l) =>
+      UserRepository.instance.setSetting(key, jsonEncode([for (final c in l) c.toJson()]));
 
   static Future<MoneyCategory> add(String rawName, MoneyKind kind, {required bool cashIn}) async {
     final name = MoneyCategory.clean(rawName);
     if (name.isEmpty) throw ArgumentError('Category ka naam likhein');
     if (!MoneyCategory.kindsFor(cashIn: cashIn).contains(kind)) throw ArgumentError('Ye qism is taraf nahi ho sakti');
-    final l = await all();
-    if (l.any((c) => _same(c, name, cashIn))) throw ArgumentError('"$name" pehle se maujood hai');
+    if ((await all()).any((c) => _same(c, name, cashIn))) throw ArgumentError('"$name" pehle se maujood hai');
     final c = MoneyCategory(name, kind, cashIn: cashIn);
-    await _write([...l, c]);
+    final key = Session.isAdminOrManager ? settingKey : localKey;
+    await _write(key, [...await _read(key), c]);
     return c;
   }
 
   /// Sirf list se hatti hai; purani entries waisi hi rehti hain.
-  static Future<void> remove(MoneyCategory c) async =>
-      _write([for (final x in await all()) if (!_same(x, c.name, c.cashIn)) x]);
+  static Future<void> remove(MoneyCategory c) async {
+    for (final key in const [settingKey, localKey]) {
+      final l = await _read(key);
+      final left = [for (final x in l) if (!_same(x, c.name, c.cashIn)) x];
+      if (left.length != l.length) await _write(key, left);
+    }
+  }
 }

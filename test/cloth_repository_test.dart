@@ -215,6 +215,20 @@ void main() {
     expect(sold.single.qty, 1);
   });
 
+  test('exchange ka rate: discount wale bill par usi design ka doosra rang = farq 0; size-wise sale discount ke baad', () async {
+    await repo.createArticle(suit, opening: {'Maroon': 3, 'Black': 3});
+    final a = (await repo.articles()).single;
+    final from = a.cell('Maroon')!.product, to = a.cell('Black')!.product;
+    final gross = from.salePrice * 2;
+    final inv = await SaleRepository.instance.saveSale(
+        lines: [SaleLine(itemName: from.name, barcode: from.barcode, qty: 2, unit: from.unit, unitPrice: from.salePrice, cost: from.cost * 2, amount: gross)],
+        customerName: '', discountInput: 400, paidInput: gross - 400, saleType: 'retail', saleDateMillis: DateTime.now().millisecondsSinceEpoch);
+    expect((await repo.sales()).single.amount, gross - 400);
+    final id = (await (await AppDatabase.instance.database).query('sale_items', where: 'invoice=?', whereArgs: [inv])).single['id'] as int;
+    final r = await repo.exchange(invoice: inv, saleItemId: id, newItem: to);
+    expect([r.newTotal, r.difference], [gross - 400, 0]);
+  });
+
   test('exchange sirf Admin', () async {
     await repo.createArticle(suit, opening: {'Black': 1});
     final a = (await repo.articles()).single;

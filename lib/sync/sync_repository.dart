@@ -21,6 +21,9 @@ class SyncRepository {
   /// Push ki had per cycle (Kotlin `pending(limit = 200)`).
   static const int pushBatchLimit = 200;
 
+  /// Shuru ki itni entries rules ne rad kar dein to baqi queue is dafa nahi bheji jati.
+  static const int maxDenied = 3;
+
   /// Synced rows itne purani hon to hata di jati hain (7 din).
   static const int pruneAfterMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -110,6 +113,7 @@ class SyncRepository {
 
     var pushed = 0;
     var failed = 0;
+    final denied = <int>[]; // rules ne rad kin
     String? pushBlocked; // server ne push rad kiya (permission denied) — retryCount nahi barhta
 
     // ---- 1. PUSH ----
@@ -126,10 +130,13 @@ class SyncRepository {
       } catch (e) {
         ok = false; // ek entry ka crash poori sync na roke
         if (e is SyncPermissionDeniedException || api.isPermissionDenied(e)) {
-          // Security rules ka masla poori queue ka hai: retryCount na barhao (warna rules theek hone se
-          // pehle sab entries 10 baar fail ho kar stuck ho jati hain), baqi bhi abhi na bhejo.
-          pushBlocked = e is SyncPermissionDeniedException ? e.message : api.permissionDeniedMessage();
-          break;
+          // Ya to rules hi ghalat hain (sab rad), ya sirf ye entry is device ko mana hai (misal cashier device se
+          // rate / setting badalna). Ek mana entry baqi sales ko cloud par jane se na roke: aage barho. Lagatar
+          // [maxDenied] rad hon aur kuch bhi na gaya ho to rules ka masla hai: ruk jao, retryCount kisi ka na barhe.
+          pushBlocked ??= e is SyncPermissionDeniedException ? e.message : api.permissionDeniedMessage();
+          denied.add(entry.id!);
+          if (pushed == 0 && denied.length >= maxDenied) break;
+          continue;
         }
         offline = isNetworkError(e);
         // FIX: asli wajah PEHLE nikalo — pehle neeche wali line `error` ki default 'push failed' dikhati thi.
@@ -150,6 +157,14 @@ class SyncRepository {
       } else {
         // Asli wajah lastError mein (Sync History / stuck list mein dikhti hai).
         await queue.markFailed(entry.id!, error);
+        failed++;
+      }
+    }
+
+    // Baqi entries chali gayin => rules theek hain, sirf ye mana thin: Sync History mein wajah ke saath dikhein.
+    if (pushed > 0) {
+      for (final id in denied) {
+        await queue.markFailed(id, pushBlocked ?? 'permission denied');
         failed++;
       }
     }

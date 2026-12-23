@@ -4,6 +4,8 @@ import '../models/sale.dart';
 import '../models/shoe.dart';
 import '../models/sized_kind.dart';
 import '../services/session.dart';
+import '../utils/exchange_rate.dart';
+import '../utils/loc.dart';
 import '../sync/device_tag.dart';
 import 'app_database.dart';
 import 'category_unit_repository.dart';
@@ -315,7 +317,18 @@ class ShoeRepository {
         if (c.isNotEmpty) customerName = (c.first['name'] as String?) ?? '';
       }
       final onCredit = sale.customerId != null && customerName.isNotEmpty && sale.paid < sale.total - 0.5;
-      final price = (newPrice != null && newPrice.isFinite && newPrice >= 0) ? newPrice : newItem.salePrice;
+      final oldProduct = await ProductRepository.instance.find(old.barcode);
+      final was = oldProduct == null ? null : ShoeVariant.fromProduct(oldProduct), now = ShoeVariant.fromProduct(newItem);
+      final sums = await db.rawQuery('SELECT SUM(amount) AS t FROM sale_items WHERE invoice=?', [invoice]);
+      final price = (newPrice != null && newPrice.isFinite && newPrice >= 0)
+          ? newPrice
+          : exchangeRate(
+              sale: sale,
+              old: old,
+              lineSum: (sums.first['t'] as num?)?.toDouble() ?? 0,
+              oldProduct: oldProduct,
+              newItem: newItem,
+              sameArticle: was != null && now != null && was.articleKey == now.articleKey);
 
       final ret = await SaleRepository.instance.returnSaleItems(invoice, {saleItemId: back});
       final newTotal = (price * back).roundToDouble();
@@ -335,7 +348,7 @@ class ShoeRepository {
         customerName: customerName,
         discountInput: 0,
         paidInput: onCredit ? 0 : newTotal,
-        saleType: 'retail',
+        saleType: sale.saleType,
         saleDateMillis: DateTime.now().millisecondsSinceEpoch,
         overrideCreditLimit: true,
       );
@@ -450,10 +463,14 @@ class ShoeRepository {
       billTotal[inv] = ((r['tot'] as num?) ?? 0).toDouble();
     }
     final byCode = {for (final v in await variants()) v.product.barcode: v};
+    final live = await _allBarcodes();
     final out = <String, ShoeProfit>{};
     for (final r in rows) {
-      final v = byCode['${r['b']}'];
-      if (v == null) continue;
+      final code = '${r['b']}';
+      final v = byCode[code];
+      // Article delete ho chuka: uski bikri / munafa phir bhi ginti mein (warna Reports se kam dikhta).
+      final gone = v == null && !live.contains(code) && RegExp('^S[0-9A-Z]{4}[0-9]{5}\$').hasMatch(code);
+      if (v == null && !gone) continue;
       final inv = '${r['inv']}';
       final ls = lineSum[inv] ?? 0;
       final scale = ls > 0.009 ? (billTotal[inv] ?? ls) / ls : 1.0;
@@ -461,12 +478,13 @@ class ShoeRepository {
       final revenue = ((r['a'] as num?) ?? 0).toDouble() * scale;
       final cost = ((r['c'] as num?) ?? 0).toDouble();
       final perPair = qty > 0 ? revenue / qty : 0.0;
-      final p = out.putIfAbsent(
-          v.articleKey, () => ShoeProfit(v.articleKey, v.brand.isEmpty ? v.article : '${v.brand} ${v.article}'));
+      final p = v == null
+          ? out.putIfAbsent('', () => ShoeProfit('', Loc.t('Deleted articles', 'ڈیلیٹ شدہ آرٹیکل')))
+          : out.putIfAbsent(v.articleKey, () => ShoeProfit(v.articleKey, v.brand.isEmpty ? v.article : '${v.brand} ${v.article}'));
       p.pairs += qty;
       p.revenue += revenue;
       p.cost += cost;
-      if (v.normalPrice > 0 && perPair < v.normalPrice - 0.5) {
+      if (v != null && v.normalPrice > 0 && perPair < v.normalPrice - 0.5) {
         p.salePairs += qty;
         p.saleRevenue += revenue;
         p.saleCost += cost;
@@ -482,8 +500,9 @@ class ShoeRepository {
     final t = now ?? DateTime.now();
     final from = DateTime(t.year, t.month, t.day).subtract(Duration(days: days - 1)).millisecondsSinceEpoch;
     final rows = await db.rawQuery(
-      'SELECT si.barcode AS barcode, SUM(si.qty) AS q, SUM(si.amount) AS amt FROM sale_items si '
+      'SELECT si.barcode AS barcode, SUM(si.qty) AS q, SUM(si.amount * CASE WHEN t.a > 0.009 THEN s.total / t.a ELSE 1 END) AS amt FROM sale_items si '
       'JOIN sales s ON s.invoice = si.invoice '
+      'JOIN (SELECT invoice, SUM(amount) AS a FROM sale_items GROUP BY invoice) t ON t.invoice = s.invoice ' // bill ka discount
       "WHERE s.status != 'returned' AND s.createdAt >= ? AND si.barcode LIKE '$_letter%' GROUP BY si.barcode",
       [from],
     );
