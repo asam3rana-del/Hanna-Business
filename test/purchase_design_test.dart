@@ -1,0 +1,105 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:ah_developer_kiryana_store/db/app_database.dart';
+import 'package:ah_developer_kiryana_store/db/cloth_repository.dart';
+import 'package:ah_developer_kiryana_store/screens/purchase_screen.dart';
+import 'package:ah_developer_kiryana_store/screens/cloth_article_form_screen.dart';
+import 'package:ah_developer_kiryana_store/services/business_type.dart';
+import 'package:ah_developer_kiryana_store/services/session.dart';
+
+/// Purchase > + (naya product): rang / size ke saath naya article seedha bill mein; stock sirf bill save par.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfiNoIsolate;
+
+  Future<void> open() async {
+    SharedPreferences.setMockInitialValues({});
+    await AppDatabase.instance.close();
+    await databaseFactory.setDatabasesPath((await Directory.systemTemp.createTemp('opt_')).path);
+    Session.username = 'malik';
+    Session.role = 'admin';
+    Business.notifier.value = Business.cloth;
+  }
+
+  tearDown(() {
+    Session.username = null;
+    Session.role = 'cashier';
+  });
+
+  Future<void> wait(WidgetTester t, [int n = 14]) async {
+    for (var i = 0; i < n; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('naya article rang ke saath bill mein', (t) async {
+    t.view.physicalSize = const Size(400, 3200);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.runAsync(open);
+    await t.pumpWidget(const MaterialApp(home: PurchaseScreen()));
+    await wait(t);
+    // Item ka naam likh kar "+": poora form (article no., brand, category, rang, size) seedha khulta hai.
+    await t.enterText(find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').startsWith('Type')), 'Crocs 9');
+    await t.tap(find.byTooltip('New product'));
+    await wait(t);
+    expect(find.byType(ClothArticleFormScreen), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Brand / mill'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Crocs 9'), findsOneWidget); // naam dobara nahi likhna parta
+    await t.tap(find.widgetWithText(FilterChip, 'Black'));
+    await t.tap(find.widgetWithText(FilterChip, 'Red'));
+    await t.pump();
+    final boxes = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == '0');
+    await t.enterText(boxes.at(1), '4'); // sirf Red khareeda
+    await t.enterText(find.widgetWithText(TextField, 'Sale rate *'), '900');
+    await t.tap(find.text('Add to bill')); // khareed ka rate nahi: rukna chahiye
+    await wait(t);
+    expect(find.byType(ClothArticleFormScreen), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Purchase rate *'), '600');
+    await t.tap(find.text('Add to bill'));
+    await wait(t);
+    expect(find.byType(ClothArticleFormScreen), findsNothing);
+    expect(find.textContaining('Crocs 9'), findsOneWidget);
+    expect(find.textContaining('2400'), findsWidgets);
+    final a = (await t.runAsync(ClothRepository.instance.articles))!.single;
+    expect(a.colors, ['Red']);
+    expect(a.variants.single.stock, 0); // bill save hone tak stock nahi barhta
+    await t.enterText(find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').startsWith('Party Name')), 'Service');
+    t.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first).clearSnackBars(); // neeche ka paigham button ko dhakta hai
+    await wait(t, 6);
+    await t.tap(find.text('SAVE PURCHASE'));
+    await wait(t);
+    await t.tap(find.text('Yes, Save as Credit'));
+    await wait(t, 24);
+    final b = (await t.runAsync(ClothRepository.instance.articles))!.single;
+    expect(b.variants.map((v) => v.stock).toList(), [4]);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('saada item: chhota form, saari tayyar categories ke saath', (t) async {
+    t.view.physicalSize = const Size(400, 3200);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.runAsync(open);
+    await t.pumpWidget(const MaterialApp(home: PurchaseScreen()));
+    await wait(t);
+    await t.tap(find.byTooltip('New product'));
+    await wait(t);
+    await t.tap(find.textContaining('Simple item'));
+    await wait(t);
+    expect(find.text('Add New Product'), findsOneWidget);
+    await t.tap(find.byTooltip('Pick category'));
+    await wait(t);
+    expect(find.byWidgetPredicate((w) => w is PopupMenuItem<String>).evaluate().length, greaterThan(8));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
+  });
+}

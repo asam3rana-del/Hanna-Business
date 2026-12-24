@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../db/article_options.dart';
+import '../db/purchase_repository.dart';
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
 import '../models/sized_kind.dart';
@@ -12,7 +13,18 @@ import '../utils/loc.dart';
 /// Naya article (ya maujooda article mein naye size / color): ek hi form mein article, brand, Gents/Ladies/Kids,
 /// colors, size run, rate aur har color x size ka opening stock. Har khana ek alag item (apna barcode) banta hai.
 class ShoeArticleFormScreen extends StatefulWidget {
-  const ShoeArticleFormScreen({super.key, this.existing});
+  const ShoeArticleFormScreen(
+      {super.key, this.existing, this.forPurchase = false, this.initialName = '', this.initialCost = 0, this.initialSale = 0});
+
+  static Future<List<PurchaseLine>?> openForPurchase(BuildContext context, {String name = '', double cost = 0, double sale = 0}) =>
+      Navigator.of(context).push<List<PurchaseLine>>(MaterialPageRoute(
+          builder: (_) => ShoeArticleFormScreen(forPurchase: true, initialName: name, initialCost: cost, initialSale: sale)));
+
+  /// Purchase ke beech se: opening stock ki jagah khareede hue adad; wapas [PurchaseLine] ki list (stock bill save par barhta hai).
+  /// Khali list = "Saada item" dabaya (rang / size ke baghair).
+  final bool forPurchase;
+  final String initialName;
+  final double initialCost, initialSale;
 
   /// Diya ho to: naam / brand band, sirf naye sizes / colors judte hain (purane khane nahi chhedte).
   final ShoeArticle? existing;
@@ -68,6 +80,11 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
       }
       setState(() => _catChips = all);
     });
+    if (widget.forPurchase) {
+      _article.text = widget.initialName;
+      _cost.text = _fmt(widget.initialCost);
+      _sale.text = _fmt(widget.initialSale);
+    }
     final a = _ex;
     if (a != null) {
       _article.text = a.article;
@@ -193,12 +210,14 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
     final article = _article.text.trim();
     final sizes = _sizeList;
     String? err;
-    if (!Session.isAdmin) {
+    if (!Session.isAdmin && !widget.forPurchase) {
       err = Loc.t('Only Admin can add articles', 'صرف ایڈمن آرٹیکل بنا سکتا ہے');
     } else if (article.isEmpty) {
       err = Loc.t('Enter article name / number', 'آرٹیکل کا نام / نمبر لکھیں');
     } else if (sizes.isEmpty) {
       err = SizedKind.current.isGarments ? Loc.t('Enter sizes (e.g. S-XL)', 'سائز لکھیں (جیسے S-XL)') : Loc.t('Enter sizes (e.g. 6-11)', 'سائز لکھیں (جیسے 6-11)');
+    } else if (widget.forPurchase && _num(_cost) <= 0) {
+      err = Loc.t('Enter purchase rate', 'خریداری ریٹ لکھیں');
     } else if (_num(_sale) <= 0) {
       err = Loc.t('Enter sale price', 'سیل ریٹ لکھیں');
     } else if (_colorList.length * sizes.length > 300) {
@@ -226,6 +245,11 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
       for (final e in _cells.entries)
         if (shown.contains(e.key) && (double.tryParse(e.value.text.trim()) ?? 0) > 0) e.key: double.parse(e.value.text.trim()),
     };
+    if (widget.forPurchase && opening.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(SizedKind.t('Enter pairs in at least one size', 'کم از کم ایک سائز میں جوڑے لکھیں'))));
+      return;
+    }
     if (_ex == null) {
       final dup = await ShoeRepository.instance.existing(draft.article, draft.brand);
       if (!mounted) return;
@@ -263,7 +287,14 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
     try {
       // Sirf woh sizes / rang bante hain jin mein jore likhe (maslan 39-44 mein se sirf 40, 42) — baqi khali
       // sizes faltu items nahi bante. Koi khana na bhara ho to saare naye sizes ban jate hain.
-      final made = await ShoeRepository.instance.createArticle(draft, opening: opening, only: opening.keys.toSet());
+      final made = await ShoeRepository.instance
+          .createArticle(draft, opening: widget.forPurchase ? const {} : opening, only: opening.keys.toSet());
+      if (widget.forPurchase) {
+        final a = await ShoeRepository.instance.article(draft.key);
+        if (!mounted) return;
+        Navigator.of(context).pop(_purchaseLines(a, opening));
+        return;
+      }
       if (!mounted) return;
       final pairs = opening.values.fold(0.0, (a, b) => a + b);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -279,6 +310,26 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${Loc.t('Could not save', 'محفوظ نہیں ہوا')}: $e')));
       }
     }
+  }
+
+  /// Khareede hue khane -> bill ki lines (naye aur pehle se maujood dono size).
+  List<PurchaseLine> _purchaseLines(ShoeArticle? a, Map<String, double> bought) {
+    final cost = _num(_cost), sale = _num(_sale);
+    final want = {for (final e in bought.entries) shoeCellKey(e.key.split('|').first, e.key.split('|').last): e.value};
+    return [
+      for (final v in a?.variants ?? const <ShoeVariant>[])
+        if (want[shoeCellKey(v.color, v.size)] case final q?)
+          PurchaseLine(
+            itemName: v.product.name,
+            barcode: v.product.barcode,
+            qty: q,
+            unit: v.product.unit,
+            rate: cost,
+            amount: q * cost,
+            // Pehle se maujood size ka sale rate badla ho to hi bill se update (0 = na badlo).
+            retailRate: (sale - v.product.salePrice).abs() > 0.001 ? sale : 0.0,
+          ),
+    ];
   }
 
   InputDecoration _dec(AppPalette p, String label, {String? hint}) => InputDecoration(
@@ -319,7 +370,7 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
             icon: _saving
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.save_outlined),
-            label: Text(Loc.t('Save article', 'آرٹیکل محفوظ کریں')),
+            label: Text(widget.forPurchase ? Loc.t('Add to bill', 'بل میں ڈالیں') : Loc.t('Save article', 'آرٹیکل محفوظ کریں')),
           ),
         ),
       ),
@@ -327,6 +378,15 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
           child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (widget.forPurchase)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).pop(const <PurchaseLine>[]),
+                  icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                  label: Text(Loc.t('Simple item without size', 'سادہ آئٹم، سائز کے بغیر')),
+                ),
+              ),
             _section(p, Loc.t('Article', 'آرٹیکل')),
             Row(children: [
               Expanded(
@@ -438,17 +498,20 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
               ),
             _section(p, SizedKind.t('Rate (per pair)', 'ریٹ (فی جوڑا)')),
             Row(children: [
-              Expanded(child: _numField(p, _cost, Loc.t('Cost', 'لاگت'))),
+              Expanded(child: _numField(p, _cost, widget.forPurchase ? Loc.t('Purchase rate *', 'خریداری ریٹ *') : Loc.t('Cost', 'لاگت'))),
               const SizedBox(width: 10),
               Expanded(child: _numField(p, _sale, Loc.t('Sale price *', 'سیل ریٹ *'))),
             ]),
             const SizedBox(height: 10),
             _numField(p, _reorder, SizedKind.t('Low alert at (pairs)', 'کم ہونے کی وارننگ (جوڑے)')),
-            _section(p, SizedKind.t('Opening stock (pairs)', 'اوپننگ سٹاک (جوڑے)')),
+            _section(p, widget.forPurchase ? SizedKind.t('Pairs bought', 'خریدے ہوئے جوڑے') : SizedKind.t('Opening stock (pairs)', 'اوپننگ سٹاک (جوڑے)')),
             _grid(p),
             const SizedBox(height: 8),
             Text(
-              SizedKind.t('Only the sizes where you enter pairs are saved (empty boxes are skipped). If you leave all boxes empty, every size is saved with 0 stock. Each size/color gets its own barcode. More sizes later: Purchase > By article > + Size.',
+              widget.forPurchase
+                  ? SizedKind.t('Write how many pairs you bought in each size. Empty boxes are skipped. Stock goes up when you save the purchase bill.',
+                      'ہر سائز میں کتنے جوڑے خریدے، وہ لکھیں۔ خالی خانے چھوڑ دیے جائیں گے۔ سٹاک خریداری بل محفوظ کرنے پر بڑھے گا۔')
+                  : SizedKind.t('Only the sizes where you enter pairs are saved (empty boxes are skipped). If you leave all boxes empty, every size is saved with 0 stock. Each size/color gets its own barcode. More sizes later: Purchase > By article > + Size.',
                   'صرف وہی سائز بنیں گے جن میں جوڑے لکھے (خالی خانے چھوڑ دیے جائیں گے)۔ سب خانے خالی ہوں تو سارے سائز 0 سٹاک کے ساتھ بنیں گے۔ ہر سائز/رنگ کا اپنا بارکوڈ۔ بعد میں نیا سائز: خریداری > By article > + سائز۔'),
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),

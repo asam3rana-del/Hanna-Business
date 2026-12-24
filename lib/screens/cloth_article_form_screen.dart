@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../db/cloth_colors.dart';
 import '../db/cloth_repository.dart';
+import '../db/purchase_repository.dart';
 import '../models/cloth.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
@@ -14,7 +15,18 @@ import '../utils/loc.dart';
 /// * rang, rate aur har rang ka opening stock (than ho to "than + gaz" mein).
 /// Har rang ek alag item (apna barcode) banta hai.
 class ClothArticleFormScreen extends StatefulWidget {
-  const ClothArticleFormScreen({super.key, this.existing, this.initialKind = ClothKind.suit});
+  const ClothArticleFormScreen(
+      {super.key, this.existing, this.initialKind = ClothKind.suit, this.forPurchase = false, this.initialName = '', this.initialCost = 0, this.initialSale = 0});
+
+  static Future<List<PurchaseLine>?> openForPurchase(BuildContext context, {String name = '', double cost = 0, double sale = 0}) =>
+      Navigator.of(context).push<List<PurchaseLine>>(
+          MaterialPageRoute(builder: (_) => ClothArticleFormScreen(forPurchase: true, initialName: name, initialCost: cost, initialSale: sale)));
+
+  /// Purchase ke beech se: opening stock ki jagah khareede hue adad; wapas [PurchaseLine] ki list (stock bill save par barhta hai).
+  /// Khali list = "Saada item" dabaya (rang / size ke baghair).
+  final bool forPurchase;
+  final String initialName;
+  final double initialCost, initialSale;
 
   /// Diya ho to: naam / brand / qism band, sirf naye rang judte hain (purane rang nahi chhedte).
   final ClothArticle? existing;
@@ -61,6 +73,11 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
     super.initState();
     _loadMine();
     _kind = ClothKind.normalize(widget.initialKind);
+    if (widget.forPurchase) {
+      _design.text = widget.initialName;
+      _cost.text = _fmt(widget.initialCost);
+      _sale.text = _fmt(widget.initialSale);
+    }
     final a = _ex;
     if (a != null) {
       _kind = a.kind;
@@ -160,10 +177,12 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
   Future<void> _save() async {
     final design = _design.text.trim();
     String? err;
-    if (!Session.isAdmin) {
+    if (!Session.isAdmin && !widget.forPurchase) {
       err = Loc.t('Only Admin can add designs', 'صرف ایڈمن ڈیزائن بنا سکتا ہے');
     } else if (design.isEmpty) {
       err = Loc.t('Enter design no. / name', 'ڈیزائن نمبر / نام لکھیں');
+    } else if (widget.forPurchase && _num(_cost) <= 0) {
+      err = Loc.t('Enter purchase rate', 'خریداری ریٹ لکھیں');
     } else if (_num(_sale) <= 0) {
       err = _fabricKind
           ? Loc.t('Enter sale rate per $_unit', 'فی ${ClothUnit.urdu(_unit)} سیل ریٹ لکھیں')
@@ -174,6 +193,9 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
         _num(_thanLen) <= 0 &&
         _thans.values.any((c) => (double.tryParse(c.text.trim()) ?? 0) > 0)) {
       err = Loc.t('Enter than length to use than count', 'تھان کی گنتی کے لیے تھان کی لمبائی لکھیں');
+    }
+    if (err == null && widget.forPurchase && !_colorList.any((c) => _openingFor(c) > 0)) {
+      err = Loc.t('Enter quantity bought in at least one color', 'کم از کم ایک رنگ میں خریدی ہوئی مقدار لکھیں');
     }
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
@@ -187,7 +209,7 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
       pieces: _fabricKind ? '' : _pieces,
       unit: _unit,
       thanLength: _fabricKind ? _num(_thanLen) : 0,
-      colors: _colorList,
+      colors: widget.forPurchase ? [for (final c in _colorList) if (_openingFor(c) > 0) c] : _colorList,
       cost: _num(_cost),
       salePrice: _num(_sale),
       wholesalePrice: _num(_wholesale),
@@ -226,7 +248,30 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
     }
     setState(() => _saving = true);
     try {
-      final made = await ClothRepository.instance.createArticle(draft, opening: opening);
+      final made = await ClothRepository.instance.createArticle(draft, opening: widget.forPurchase ? const {} : opening);
+      if (widget.forPurchase) {
+        final all = await ClothRepository.instance.articles();
+        if (!mounted) return;
+        final cost = _num(_cost), sale = _num(_sale);
+        final want = {for (final e in opening.entries) e.key.toLowerCase(): e.value};
+        Navigator.of(context).pop(<PurchaseLine>[
+          for (final a in all)
+            if (a.key == draft.key)
+              for (final v in a.variants)
+                if (want[v.color.toLowerCase()] case final q?)
+                  PurchaseLine(
+                    itemName: v.product.name,
+                    barcode: v.product.barcode,
+                    qty: q,
+                    unit: v.product.unit,
+                    rate: cost,
+                    amount: q * cost,
+                    // Pehle se maujood rang ka sale rate badla ho to hi bill se update (0 = na badlo).
+                    retailRate: (sale - v.product.salePrice).abs() > 0.001 ? sale : 0.0,
+                  ),
+        ]);
+        return;
+      }
       if (!mounted) return;
       final total = opening.values.fold(0.0, (a, b) => a + b);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -283,7 +328,7 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
             icon: _saving
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.save_outlined),
-            label: Text(Loc.t('Save design', 'ڈیزائن محفوظ کریں')),
+            label: Text(widget.forPurchase ? Loc.t('Add to bill', 'بل میں ڈالیں') : Loc.t('Save design', 'ڈیزائن محفوظ کریں')),
           ),
         ),
       ),
@@ -291,6 +336,15 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
           child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (widget.forPurchase)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).pop(const <PurchaseLine>[]),
+                  icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                  label: Text(Loc.t('Simple item, no design (thread, buttons…)', 'سادہ آئٹم، ڈیزائن کے بغیر (دھاگہ، بٹن…)')),
+                ),
+              ),
             _section(p, Loc.t('What are you adding?', 'کیا شامل کر رہے ہیں؟')),
             SegmentedButton<String>(
               segments: [
@@ -443,7 +497,7 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
                 style: TextStyle(fontSize: 11.5, color: p.textMuted)),
             _section(p, _fabricKind ? Loc.t('Rate (per $_unit)', 'ریٹ (فی ${ClothUnit.urdu(_unit)})') : Loc.t('Rate (per suit)', 'ریٹ (فی سوٹ)')),
             Row(children: [
-              Expanded(child: _numField(p, _cost, Loc.t('Cost', 'لاگت'))),
+              Expanded(child: _numField(p, _cost, widget.forPurchase ? Loc.t('Purchase rate *', 'خریداری ریٹ *') : Loc.t('Cost', 'لاگت'))),
               const SizedBox(width: 10),
               Expanded(child: _numField(p, _sale, Loc.t('Sale rate *', 'سیل ریٹ *'))),
             ]),
@@ -461,11 +515,14 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.teal),
               ),
             ],
-            _section(p, Loc.t('Opening stock', 'اوپننگ سٹاک')),
+            _section(p, widget.forPurchase ? Loc.t('Quantity bought', 'خریدی ہوئی مقدار') : Loc.t('Opening stock', 'اوپننگ سٹاک')),
             _openingList(p),
             const SizedBox(height: 8),
             Text(
-              Loc.t('Each color becomes its own item with its own barcode — sell, purchase, return and print labels as usual. Later stock comes through Purchase.',
+              widget.forPurchase
+                  ? Loc.t('Write the quantity bought in each color. Empty colors are skipped. Stock goes up when you save the purchase bill.',
+                      'ہر رنگ میں خریدی ہوئی مقدار لکھیں۔ خالی رنگ چھوڑ دیے جائیں گے۔ سٹاک خریداری بل محفوظ کرنے پر بڑھے گا۔')
+                  : Loc.t('Each color becomes its own item with its own barcode — sell, purchase, return and print labels as usual. Later stock comes through Purchase.',
                   'ہر رنگ الگ آئٹم بنتا ہے (اپنا بارکوڈ) — سیل، خریداری، واپسی اور لیبل پرنٹ عام طریقے سے۔ بعد کا سٹاک خریداری سے آئے گا۔'),
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),

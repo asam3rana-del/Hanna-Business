@@ -7,6 +7,7 @@ import '../models/shoe.dart';
 import '../models/sized_kind.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
+import 'shoe_article_form_screen.dart';
 
 /// Purchase mein "Article se add": article chunein, phir rang x size ke khano mein sirf qty (pairs) likhein —
 /// saare sizes ek dafa mein bill ki lines ban jate hain. Wapas: [PurchaseLine] ki list (khali / cancel = null).
@@ -240,6 +241,12 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
     );
   }
 
+  /// Article abhi bana hi nahi: yahin rang / size ke saath bana kar seedha bill mein.
+  Future<void> _newArticle() async {
+    final lines = await ShoeArticleFormScreen.openForPurchase(context, name: _query.trim());
+    if (lines != null && lines.isNotEmpty && mounted) Navigator.of(context).pop(lines);
+  }
+
   Widget _list(AppPalette p) {
     final all = _all;
     if (all == null) return const Center(child: CircularProgressIndicator());
@@ -256,6 +263,13 @@ class _ShoePurchaseGridScreenState extends State<ShoePurchaseGridScreen> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
         onChanged: (v) => setState(() => _query = v),
+      ),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), foregroundColor: p.teal, side: BorderSide(color: p.teal, width: 1.4)),
+        onPressed: _newArticle,
+        icon: const Icon(Icons.add),
+        label: Text(Loc.t('New article (colors & sizes)', 'نیا آرٹیکل (رنگ اور سائز)'), style: const TextStyle(fontWeight: FontWeight.w800)),
       ),
       const SizedBox(height: 10),
       if (all.isEmpty)

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/premium_widgets.dart';
+import '../services/business_type.dart';
 import '../utils/loc.dart';
 import '../theme/theme_manager.dart';
 
@@ -69,6 +70,8 @@ Future<UnitSelection?> showUnitDialog(
   var chosenDefaultUnitIndex = initialDefaultUnitIndex;
   var chosenQuickSaleDefaultUnitIndex = initialQuickSaleDefaultUnitIndex;
 
+  // Jooton / garments mein sirf do unit (carton > pair): teesri sab se choti unit nahi hoti. Purane item par lagi ho to dikhegi.
+  final showTertiary = !Business.hasSizes || (initialTertiary != 'None' && initialTertiary.trim().isNotEmpty);
   final primaryCtrl = TextEditingController(text: initialPrimary);
   final secondaryCtrl = TextEditingController(text: initialSecondary == 'None' ? '' : initialSecondary);
   final secondaryQtyCtrl =
@@ -261,6 +264,7 @@ Future<UnitSelection?> showUnitDialog(
                               ],
                             ),
                           ),
+                          if (showTertiary) ...[
                           const SizedBox(height: 16),
                           _UnitCard(
                             emoji: '🔸',
@@ -274,6 +278,7 @@ Future<UnitSelection?> showUnitDialog(
                               ],
                             ),
                           ),
+                          ],
                           const SizedBox(height: 16),
                           _UnitCard(
                             emoji: '✔',
