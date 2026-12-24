@@ -20,6 +20,7 @@ import '../widgets/unit_dialog.dart';
 import '../theme/theme_manager.dart';
 import '../services/session.dart';
 import '../widgets/role_guard.dart';
+import 'shoe_article_form_screen.dart';
 
 class ProductScreen extends StatefulWidget {
   /// Items screen se edit: is barcode ka product form mein khul jata hai
@@ -678,6 +679,21 @@ class _ProductScreenState extends State<ProductScreen> {
                       actionEmoji: '📋',
                       onActionTap: () => setState(() => _showList = true),
                     ),
+                    // Naya maal: rang / size wala article alag form se (har rang x size ka apna stock aur barcode).
+                    if (Business.hasSizes && widget.editBarcode == null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              foregroundColor: ThemeManager.palette.teal,
+                              side: BorderSide(color: ThemeManager.palette.teal, width: 1.4)),
+                          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ShoeArticleFormScreen())),
+                          icon: const Icon(Icons.palette_outlined),
+                          label: Text(Loc.t('Add with colors & sizes', 'رنگ اور سائز کے ساتھ شامل کریں'),
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
                     _buildTitleRow(),
                     const SizedBox(height: 10),
                     _buildNameCard(),

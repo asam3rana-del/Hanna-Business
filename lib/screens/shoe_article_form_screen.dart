@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../db/article_options.dart';
 import '../db/shoe_repository.dart';
 import '../models/shoe.dart';
 import '../models/sized_kind.dart';
@@ -41,9 +42,24 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
   /// Chips: aam qismen + dukaan ki apni banayi hui (Items / pehle articles se).
   List<String> _catChips = List.of(_categories);
 
+  /// Dukaan ke apne banaye hue rang / size ("+ Naya rang", "+ Naya size").
+  List<String> _myColors = const [];
+  List<String> _mySizes = const [];
+
+  Future<void> _loadMine() async {
+    final c = await ArticleOptions.list(ArticleOptions.color);
+    final s = await ArticleOptions.list(ArticleOptions.size);
+    if (!mounted) return;
+    setState(() {
+      _myColors = c;
+      _mySizes = s;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadMine();
     ShoeRepository.instance.categories().then((mine) {
       if (!mounted) return;
       final all = List.of(_categories);
@@ -97,6 +113,77 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
     }
     setState(() => _colors.text = list.join(', '));
   }
+
+  bool _hasSize(String s) => _sizeList.any((x) => x.toLowerCase() == s.toLowerCase());
+
+  void _toggleSize(String s) {
+    final list = _sizeList;
+    _hasSize(s) ? list.removeWhere((x) => x.toLowerCase() == s.toLowerCase()) : list.add(s);
+    setState(() => _sizes.text = (list..sort(compareSizes)).join(', '));
+  }
+
+  /// Chips: tayyar rang (naam -> Urdu), phir apne, phir form mein likhe hue.
+  Map<String, String> get _colorChips {
+    final out = Map.of(shoeColorPresets);
+    for (final c in [..._myColors, ...parseColors(_colors.text)]) {
+      if (!out.keys.any((x) => x.toLowerCase() == c.toLowerCase())) out[c] = c;
+    }
+    return out;
+  }
+
+  /// Chips: apne size + is article ke chune hue.
+  List<String> get _sizeChips {
+    final out = [..._mySizes];
+    for (final s in _sizeList) {
+      if (!out.any((x) => x.toLowerCase() == s.toLowerCase())) out.add(s);
+    }
+    return out..sort(compareSizes);
+  }
+
+  Future<void> _addNew(String kind) async {
+    final isColor = kind == ArticleOptions.color;
+    final text = await showDialog<String>(context: context, builder: (_) => _NewOptionDialog(isColor: isColor));
+    final names = ArticleOptions.parse(kind, text ?? '');
+    if (names.isEmpty || !mounted) return;
+    setState(() {
+      if (isColor) {
+        _colors.text = parseColors([_colors.text, ...names].join(',')).join(', ');
+      } else {
+        _sizes.text = parseSizes([_sizes.text, ...names].join(',')).join(', ');
+      }
+    });
+    // Tayyar rang dobara yaad karne ki zaroorat nahi.
+    await ArticleOptions.add(
+        kind, isColor ? [for (final n in names) if (!shoeColorPresets.keys.any((x) => x.toLowerCase() == n.toLowerCase())) n] : names);
+    await _loadMine();
+  }
+
+  Future<void> _forget(String kind, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(Loc.t('Remove "$name"?', '"$name" ہٹا دیں؟')),
+        content: Text(Loc.t('It leaves this list only. Saved articles stay as they are.', 'صرف اس لسٹ سے ہٹے گا۔ بنے ہوئے آرٹیکل ویسے ہی رہیں گے۔')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(Loc.t('Cancel', 'منسوخ'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(Loc.t('Remove', 'ہٹائیں'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ArticleOptions.remove(kind, name);
+    await _loadMine();
+  }
+
+  Widget _newChip(AppPalette p, String kind, String label) => ActionChip(
+        avatar: Icon(Icons.add, size: 18, color: p.teal),
+        label: Text(label),
+        visualDensity: VisualDensity.compact,
+        backgroundColor: p.cardWhite,
+        side: BorderSide(color: p.teal),
+        labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.teal),
+        onPressed: () => _addNew(kind),
+      );
 
   TextEditingController _cell(String color, String size) => _cells.putIfAbsent('$color|$size', TextEditingController.new);
 
@@ -298,14 +385,17 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
             const SizedBox(height: 6),
             // Rang ek tap mein: dabane se judta, dobara dabane se hat-ta (khud likhna bhi chalta hai).
             Wrap(spacing: 6, runSpacing: 4, children: [
-              for (final e in shoeColorPresets.entries)
-                FilterChip(
+              _newChip(p, ArticleOptions.color, Loc.t('New color', 'نیا رنگ')),
+              for (final e in _colorChips.entries)
+                GestureDetector(
+                  onLongPress: _myColors.contains(e.key) ? () => _forget(ArticleOptions.color, e.key) : null,
+                  child: FilterChip(
                   label: Text(Loc.t(e.key, e.value), style: const TextStyle(fontSize: 12)),
                   visualDensity: VisualDensity.compact,
                   selected: _hasColor(e.key),
                   // Purane article ke maujood rang hataye nahi ja sakte (un ka stock hai).
                   onSelected: (editing && _ex!.colors.contains(e.key)) ? null : (_) => _toggleColor(e.key),
-                ),
+                )),
             ]),
             const SizedBox(height: 10),
             TextField(
@@ -325,6 +415,27 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
                   }),
                 ),
             ]),
+            const SizedBox(height: 8),
+            // Ek ek size: dabane se judta / hat-ta. Naya size yahin se banta hai aur aage ke liye yaad rehta hai.
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              _newChip(p, ArticleOptions.size, Loc.t('New size', 'نیا سائز')),
+              for (final s in _sizeChips)
+                GestureDetector(
+                  onLongPress: _mySizes.contains(s) ? () => _forget(ArticleOptions.size, s) : null,
+                  child: FilterChip(
+                    label: Text(s, style: const TextStyle(fontSize: 12)),
+                    visualDensity: VisualDensity.compact,
+                    selected: _hasSize(s),
+                    onSelected: (editing && _ex!.sizes.contains(s)) ? null : (_) => _toggleSize(s),
+                  ),
+                ),
+            ]),
+            if (_myColors.isNotEmpty || _mySizes.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(Loc.t('Press and hold your own color / size to remove it from the list', 'اپنا بنایا رنگ / سائز لسٹ سے ہٹانے کے لیے دیر تک دبائیں'),
+                    style: TextStyle(fontSize: 11.5, color: p.textMuted)),
+              ),
             _section(p, SizedKind.t('Rate (per pair)', 'ریٹ (فی جوڑا)')),
             Row(children: [
               Expanded(child: _numField(p, _cost, Loc.t('Cost', 'لاگت'))),
@@ -420,4 +531,51 @@ class _ShoeArticleFormScreenState extends State<ShoeArticleFormScreen> {
       ),
     );
   }
+}
+
+class _NewOptionDialog extends StatefulWidget {
+  const _NewOptionDialog({required this.isColor});
+  final bool isColor;
+  @override
+  State<_NewOptionDialog> createState() => _NewOptionDialogState();
+}
+
+class _NewOptionDialogState extends State<_NewOptionDialog> {
+  final _name = TextEditingController();
+  bool _empty = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _ok() {
+    if (ArticleOptions.parse(widget.isColor ? ArticleOptions.color : ArticleOptions.size, _name.text).isEmpty) {
+      setState(() => _empty = true);
+      return;
+    }
+    Navigator.pop(context, _name.text);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.isColor ? Loc.t('New color', 'نیا رنگ') : Loc.t('New size', 'نیا سائز')),
+        content: TextField(
+          controller: _name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (_) => _ok(),
+          decoration: InputDecoration(
+            labelText: widget.isColor ? Loc.t('Color name', 'رنگ کا نام') : Loc.t('Size', 'سائز'),
+            hintText: widget.isColor ? 'Sky Blue, Peach' : SizedKind.current.isGarments ? '6XL, Free Size' : '45, 46',
+            helperText: Loc.t('More than one: separate with a comma', 'ایک سے زیادہ ہوں تو کاما لگائیں'),
+            errorText: _empty ? Loc.t('Write something', 'کچھ لکھیں') : null,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(Loc.t('Cancel', 'منسوخ'))),
+          FilledButton(onPressed: _ok, child: Text(Loc.t('Add', 'شامل کریں'))),
+        ],
+      );
 }
