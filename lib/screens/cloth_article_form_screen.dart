@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../db/cloth_colors.dart';
 import '../db/cloth_repository.dart';
 import '../models/cloth.dart';
 import '../services/session.dart';
@@ -47,9 +48,18 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
   ClothArticle? get _ex => widget.existing;
   bool get _fabricKind => _kind == ClothKind.fabric;
 
+  /// Dukaan ke apne banaye hue rang ("+ Naya rang").
+  List<String> _mine = const [];
+
+  Future<void> _loadMine() async {
+    final l = await ClothColors.list();
+    if (mounted) setState(() => _mine = l);
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadMine();
     _kind = ClothKind.normalize(widget.initialKind);
     final a = _ex;
     if (a != null) {
@@ -86,6 +96,49 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
   List<String> get _colorList {
     final c = parseColors(_colors.text);
     return c.isEmpty ? const [''] : c;
+  }
+
+  bool _hasColor(String c) => parseColors(_colors.text).any((x) => x.toLowerCase() == c.toLowerCase());
+
+  void _toggleColor(String c) {
+    final l = parseColors(_colors.text);
+    _hasColor(c) ? l.removeWhere((x) => x.toLowerCase() == c.toLowerCase()) : l.add(c);
+    setState(() => _colors.text = l.join(', '));
+  }
+
+  /// Chips: tayyar rang (naam -> Urdu), phir apne, phir form mein likhe hue.
+  Map<String, String> get _colorChips {
+    final out = Map.of(clothColorPresets);
+    for (final c in [..._mine, ...parseColors(_colors.text)]) {
+      if (!out.keys.any((x) => x.toLowerCase() == c.toLowerCase())) out[c] = c;
+    }
+    return out;
+  }
+
+  Future<void> _addColor() async {
+    final text = await showDialog<String>(context: context, builder: (_) => const _NewColorDialog());
+    final names = ClothColors.parse(text ?? '');
+    if (names.isEmpty || !mounted) return;
+    setState(() => _colors.text = parseColors([_colors.text, ...names].join(',')).join(', '));
+    await ClothColors.add(names);
+    await _loadMine();
+  }
+
+  Future<void> _forget(String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(Loc.t('Remove "$name"?', '"$name" ہٹا دیں؟')),
+        content: Text(Loc.t('It leaves this list only. Saved designs stay as they are.', 'صرف اس لسٹ سے ہٹے گا۔ بنے ہوئے ڈیزائن ویسے ہی رہیں گے۔')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(Loc.t('Cancel', 'منسوخ'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(Loc.t('Remove', 'ہٹائیں'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ClothColors.remove(name);
+    await _loadMine();
   }
 
   TextEditingController _qtyCtrl(String color) => _qty.putIfAbsent(color, TextEditingController.new);
@@ -357,6 +410,34 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
                   hint: 'Maroon, Sky Blue, Black, White'),
               onChanged: (_) => setState(() {}),
             ),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 4, children: [
+              ActionChip(
+                avatar: Icon(Icons.add, size: 18, color: p.teal),
+                label: Text(Loc.t('New color', 'نیا رنگ')),
+                visualDensity: VisualDensity.compact,
+                backgroundColor: p.cardWhite,
+                side: BorderSide(color: p.teal),
+                labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.teal),
+                onPressed: _addColor,
+              ),
+              for (final e in _colorChips.entries)
+                GestureDetector(
+                  onLongPress: _mine.contains(e.key) ? () => _forget(e.key) : null,
+                  child: FilterChip(
+                    label: Text(Loc.t(e.key, e.value), style: const TextStyle(fontSize: 12)),
+                    visualDensity: VisualDensity.compact,
+                    selected: _hasColor(e.key),
+                    onSelected: _exists(e.key) ? null : (_) => _toggleColor(e.key),
+                  ),
+                ),
+            ]),
+            if (_mine.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(Loc.t('Press and hold your own color to remove it from the list', 'اپنا بنایا رنگ لسٹ سے ہٹانے کے لیے دیر تک دبائیں'),
+                    style: TextStyle(fontSize: 11.5, color: p.textMuted)),
+              ),
             const SizedBox(height: 4),
             Text(Loc.t('Leave empty if the design has only one color.', 'ایک ہی رنگ ہو تو خالی چھوڑ دیں۔'),
                 style: TextStyle(fontSize: 11.5, color: p.textMuted)),
@@ -478,4 +559,50 @@ class _ClothArticleFormScreenState extends State<ClothArticleFormScreen> {
       ]),
     );
   }
+}
+
+class _NewColorDialog extends StatefulWidget {
+  const _NewColorDialog();
+  @override
+  State<_NewColorDialog> createState() => _NewColorDialogState();
+}
+
+class _NewColorDialogState extends State<_NewColorDialog> {
+  final _name = TextEditingController();
+  bool _empty = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _ok() {
+    if (ClothColors.parse(_name.text).isEmpty) {
+      setState(() => _empty = true);
+      return;
+    }
+    Navigator.pop(context, _name.text);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(Loc.t('New color', 'نیا رنگ')),
+        content: TextField(
+          controller: _name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (_) => _ok(),
+          decoration: InputDecoration(
+            labelText: Loc.t('Color name', 'رنگ کا نام'),
+            hintText: 'Sea Green, Rust',
+            helperText: Loc.t('More than one: separate with a comma', 'ایک سے زیادہ ہوں تو کاما لگائیں'),
+            errorText: _empty ? Loc.t('Write something', 'کچھ لکھیں') : null,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(Loc.t('Cancel', 'منسوخ'))),
+          FilledButton(onPressed: _ok, child: Text(Loc.t('Add', 'شامل کریں'))),
+        ],
+      );
 }

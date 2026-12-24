@@ -20,6 +20,7 @@ import '../widgets/unit_dialog.dart';
 import '../theme/theme_manager.dart';
 import '../services/session.dart';
 import '../widgets/role_guard.dart';
+import 'cloth_article_form_screen.dart';
 import 'shoe_article_form_screen.dart';
 
 class ProductScreen extends StatefulWidget {
@@ -691,6 +692,21 @@ class _ProductScreenState extends State<ProductScreen> {
                           onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ShoeArticleFormScreen())),
                           icon: const Icon(Icons.palette_outlined),
                           label: Text(Loc.t('Add with colors & sizes', 'رنگ اور سائز کے ساتھ شامل کریں'),
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    // Naya kapra: rang wala design alag form se (har rang ka apna stock aur barcode).
+                    if (Business.current == Business.cloth && widget.editBarcode == null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              foregroundColor: ThemeManager.palette.teal,
+                              side: BorderSide(color: ThemeManager.palette.teal, width: 1.4)),
+                          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ClothArticleFormScreen())),
+                          icon: const Icon(Icons.palette_outlined),
+                          label: Text(Loc.t('Add design with colors', 'رنگوں کے ساتھ ڈیزائن شامل کریں'),
                               style: const TextStyle(fontWeight: FontWeight.w800)),
                         ),
                       ),

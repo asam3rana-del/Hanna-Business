@@ -111,6 +111,29 @@ const clothFabrics = [
 
 const clothPieces = ['2 Piece', '3 Piece', 'Shirt only', 'Gents Suit'];
 
+/// Aam rang (ek tap mein jodein / hatayein): naam angrezi (tag aur bill par), screen par Urdu bhi.
+const clothColorPresets = <String, String>{
+  'Black': 'کالا',
+  'White': 'سفید',
+  'Off White': 'آف وائٹ',
+  'Cream': 'کریم',
+  'Skin': 'سکن',
+  'Grey': 'گرے',
+  'Navy': 'نیوی',
+  'Sky Blue': 'آسمانی',
+  'Maroon': 'میرون',
+  'Red': 'لال',
+  'Pink': 'گلابی',
+  'Peach': 'پیچ',
+  'Purple': 'جامنی',
+  'Green': 'ہرا',
+  'Ferozi': 'فیروزی',
+  'Mustard': 'سرسوں',
+  'Yellow': 'پیلا',
+  'Brown': 'براؤن',
+  'Multi': 'ملا جلا',
+};
+
 /// Colors: comma se alag ("Red, Sky Blue"), pehla harf bara, dohra nahi.
 List<String> parseColors(String input) {
   final seen = <String>{};
