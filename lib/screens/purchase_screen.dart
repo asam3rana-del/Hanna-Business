@@ -46,6 +46,7 @@ import '../models/hardware.dart' show HwGroup;
 import '../models/agri.dart' show AgGroup;
 import 'hardware_item_form_screen.dart';
 import 'agri_item_form_screen.dart';
+import 'bt_items_screen.dart';
 
 /// Mirrors PurchaseActivity.kt.
 ///
@@ -765,6 +766,12 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
   /// Kotlin openAddProductDialog(): purchase ke beech mein naya product (naam, unit, retail, wholesale).
   /// Cost isi purchase se banti hai; stock isi bill ke save par lagta hai.
   Future<void> _promptAddProduct(String prefillName) async {
+    if (Business.isAgency && Session.isAdmin) {
+      // Company + flavour + size ek dafa; naye item list mein khud aa jate hain.
+      final made = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const BtItemFormScreen()));
+      if (made == true && mounted) _itemFocus.requestFocus();
+      return;
+    }
     // Pehle poora article form: article no., brand, category, rang, size aur khareede hue adad seedha bill mein.
     // "Saada item" (polish, moze ...) chunein to khali list aati hai aur neeche wala chhota form khulta hai.
     final fullForm = Business.hasSizes || Business.current == Business.cloth || (Session.isAdmin && (Business.isHardware || Business.isAgri));
@@ -1328,7 +1335,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
         if (p == null || !needsBatch(p)) continue;
         got[p.barcode] = (p, (got[p.barcode]?.$2 ?? 0) + p.toSmallestUnits(l.qty, l.unit.isEmpty ? p.unit : l.unit));
       }
-      if (Business.isAgri && got.isNotEmpty) {
+      if (Business.hasLots && got.isNotEmpty) {
         await Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => BatchEntryScreen(billNo: billNo, items: got.values.toList())));
         if (!mounted) return;

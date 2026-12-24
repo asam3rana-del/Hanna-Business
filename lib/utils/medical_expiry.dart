@@ -80,7 +80,7 @@ class MedicalExpiry {
 }
 
 /// Hardware / agri / cloth / shoe / mobile screens ka apna item (searchTag `hw|...`), dawai nahi.
-bool isBizItem(String tag) => const ['hw|', 'ag|', 'cloth|', 'shoe|', 'grm|', 'mob|'].any(tag.startsWith);
+bool isBizItem(String tag) => const ['hw|', 'ag|', 'cloth|', 'shoe|', 'grm|', 'mob|', 'bt|'].any(tag.startsWith);
 
 /// Ek batch jo (andazan) abhi shelf par hai.
 class ActiveBatch {

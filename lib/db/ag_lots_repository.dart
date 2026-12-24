@@ -1,8 +1,10 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models/ag_lots.dart';
+import '../models/agency.dart' show BtTag;
 import '../models/agri.dart';
 import '../models/product.dart';
+import '../services/business_type.dart';
 import '../sync/device_tag.dart';
 import '../sync/sync_queue_helper.dart';
 import '../utils/expiry.dart';
@@ -212,7 +214,8 @@ class AgLotsRepository {
   }
 
   /// Expire ho chuka ya [warnDays] mein hone wala maal (batch war), sab se pehle wala upar.
-  Future<List<AgExpiryRow>> expiring({int warnDays = agExpiryWarnDays, DateTime? now}) async {
+  Future<List<AgExpiryRow>> expiring({int? warnDays, DateTime? now}) async {
+    warnDays ??= agExpiryWarnDays;
     final db = await AppDatabase.instance.executor;
     final s = await stock();
     final out = <AgExpiryRow>[];
@@ -237,11 +240,11 @@ class AgLotsRepository {
   }
 }
 
-/// Spray / beej: 90 din pehle khabar, taake company ko wapsi ka waqt mile.
-const agExpiryWarnDays = 90;
+/// Spray / beej: 90 din pehle khabar, taake company ko wapsi ka waqt mile. Bottle ki muddat hi chand mahine hoti hai: 30.
+int get agExpiryWarnDays => Business.isAgency ? 30 : 90;
 
 /// Is maal par batch poochna chahiye?
-bool needsBatch(Product p) => switch (AgTag.parse(p.searchTag)) {
+bool needsBatch(Product p) => p.searchTag.startsWith(BtTag.prefix) || switch (AgTag.parse(p.searchTag)) {
       final t? => AgGroup.hasBatch(t.group),
       _ => false,
     };

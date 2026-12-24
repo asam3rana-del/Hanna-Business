@@ -20,6 +20,7 @@ import '../widgets/unit_dialog.dart';
 import '../theme/theme_manager.dart';
 import '../services/session.dart';
 import '../widgets/role_guard.dart';
+import 'bt_items_screen.dart';
 import 'cloth_article_form_screen.dart';
 import 'shoe_article_form_screen.dart';
 import 'hardware_item_form_screen.dart';
@@ -739,6 +740,21 @@ class _ProductScreenState extends State<ProductScreen> {
                           onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const AgriItemFormScreen())),
                           icon: const Icon(Icons.straighten),
                           label: Text(Loc.t('Add with company & sizes', 'کمپنی اور سائز کے ساتھ شامل کریں'),
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    // Naya maal: company + flavour + size ek dafa.
+                    if (Business.isAgency && widget.editBarcode == null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              foregroundColor: ThemeManager.palette.teal,
+                              side: BorderSide(color: ThemeManager.palette.teal, width: 1.4)),
+                          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const BtItemFormScreen())),
+                          icon: const Icon(Icons.local_drink_outlined),
+                          label: Text(Loc.t('Add bottles with flavours & sizes', 'فلیور اور سائز کے ساتھ بوتلیں شامل کریں'),
                               style: const TextStyle(fontWeight: FontWeight.w800)),
                         ),
                       ),

@@ -55,7 +55,10 @@ class SyncQueueHelper {
 
   /// Mobile shop: har repairing job (`repair:<device>-<millis>`).
   static const String repairKeyPrefix = 'repair:';
-  static const recordKeyPrefixes = <String>[hwKeyPrefix, agKeyPrefix, repairKeyPrefix];
+
+  /// Cola / bottle agency: route, dukaan, order, gaari, scheme, chiller, claim (`bt:<qism>:<id>`).
+  static const String btKeyPrefix = 'bt:';
+  static const recordKeyPrefixes = <String>[hwKeyPrefix, agKeyPrefix, repairKeyPrefix, btKeyPrefix];
 
   /// Sync hone wali app_settings key? (fixed whitelist + hardware records).
   static bool isSyncedAppSettingKey(String key) =>

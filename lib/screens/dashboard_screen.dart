@@ -809,6 +809,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   IconData get _itemIcon => switch (Business.current) {
         Business.hardware => Icons.hardware,
         Business.agri => Icons.compost,
+        Business.agency => Icons.local_drink_outlined,
         Business.cloth || Business.garments => Icons.checkroom_outlined,
         Business.mobile => Icons.phone_android,
         Business.pharmacy => Icons.medication_outlined,

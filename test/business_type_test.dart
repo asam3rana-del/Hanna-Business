@@ -58,7 +58,7 @@ void main() {
     (bool, bool, bool, bool) f() => (Business.isHardware, Business.hasCounter, Business.hasFood, Business.hasMilk);
     final want = {
       Business.hardware: (true, false, false, false),
-      for (final k in const [Business.cloth, Business.garments, Business.footwear, Business.mobile, Business.pharmacy, Business.agri]) k: (false, false, false, false),
+      for (final k in const [Business.cloth, Business.garments, Business.footwear, Business.mobile, Business.pharmacy, Business.agri, Business.agency]) k: (false, false, false, false),
       Business.bakery: (false, true, true, false),
       Business.food: (false, true, true, false),
       Business.milk: (false, true, false, true),
@@ -72,7 +72,7 @@ void main() {
   });
 
   test('kit wale karobar: apne button, report, dashboard khali dukaan par bhi chalta hai', () async {
-    for (final b in const [Business.cloth, Business.garments, Business.footwear, Business.mobile, Business.pharmacy, Business.agri]) {
+    for (final b in const [Business.cloth, Business.garments, Business.footwear, Business.mobile, Business.pharmacy, Business.agri, Business.agency]) {
       await Business.save(b);
       expect(Business.hasKit, isTrue);
       final links = bizLinks();

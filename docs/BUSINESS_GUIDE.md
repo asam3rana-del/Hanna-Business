@@ -1,7 +1,7 @@
 # Hanna Business — istemal ka tareeqa
 
 ## Shuru
-1. App kholte hi **What is your business?** — Hardware, Cloth, Garments, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Bakery, Food Point, Milk Shop ya Food + Milk. Start dabayein.
+1. App kholte hi **What is your business?** — Hardware, Cloth, Garments, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Cola / Bottle Agency, Bakery, Food Point, Milk Shop ya Food + Milk. Start dabayein.
 2. Us ke baad sirf usi karobar ke button, reports aur settings nazar aate hain.
 3. Badalna ho: Settings › **Business type** (sirf Admin). Kuch mitta nahi: pehle karobar ka maal, bill aur khata mehfooz rehta hai.
 4. Settings mein dukaan ka naam, phone aur **apni** payment maloomat (JazzCash / Raast). Yahi PDF bill par chhapti hai.
@@ -51,6 +51,19 @@
 - Teen rate: Cash, Dealer, Udhaar. **Fasal Khata:** kisan ka udhaar fasal ke hisaab se.
 - Spray / beej ki purchase save karte waqt batch aur expiry poochi jati hai. Expired maal nahi bikta.
 - **Agent Commission**, **Acre Calculator**, dealer licence number (Settings) bill par.
+
+## Cola / Bottle Agency
+- **Bottles & Rates › New Bottles:** company, flavour aur size ek dafa; har flavour x size ka item khud. Rate **fi pack**.
+- **Routes & Shops:** route, us ke din, salesman aur dukaanein (gaari ki tarteeb se). Har dukaan par **Bill, Order, Receive, Call**.
+- **Shop Bill:** pack ke + / -; adad par dabane se khuli bottle. Scheme ka muft maal khud lagta hai. Naam par dabayein: us bill ka rate.
+- **Orders:** booking. **Goods needed** kul maal batata hai, wahin se **Load a van**. **Deliver** = bill.
+- **Vans:** subah **Load a Van** (Admin / Manager). Load se stock kam nahi hota, sirf "gaari par" dikhta hai; stock bill se kam hota hai.
+  Shaam ko **Evening Settlement**: wapas aayi bottlein aur cash likhein; kami khud nikalti hai aur salesman ke zimme (ya nuqsan) lagti hai. Ghalti ho to Admin **Open again**.
+- **Salesman ka phone:** Manage Users mein us ka *display name* wahi rakhein jo gaari / route par likha hai; us ke bill khud us ki gaari mein jate hain.
+- **Schemes:** ek bottle ki scheme > size ki > "har bottle". Kai slab (25+3, 10+1) hon to bari pehle.
+- **Company Claims:** scheme ki muft bottlein laagat par khud jurti hain; leak / expiry haath se. Mil jaye to cash, bank ya company khate se kaatein.
+- **Chillers**, **Agency Report** (salesman, route, size, bottle), **Expiry** (purchase save karte waqt poochi jati hai; purana maal pehle nikla mana jata hai).
+- Load, scheme, claim, chiller, order sab cloud sync se har device par. Hisaab band karne se pehle salesman ka phone sync hona chahiye.
 
 ## Barcode scan
 - Phone: Sale, Purchase aur Product mein scan ka nishaan. PC: USB scanner seedha item wale khane mein.

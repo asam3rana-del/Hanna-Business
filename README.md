@@ -1,6 +1,6 @@
 # Hanna Business (Flutter) — Hanna Solutions
 
-Ek app, kai karobar: shuru mein karobar chunein (Hardware, Cloth, Garments, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Bakery, Food Point, Milk Shop, Food + Milk), sirf usi ke hisse nazar aate hain. Android + Windows. Hanna Software Series ki **alag app**:
+Ek app, kai karobar: shuru mein karobar chunein (Hardware, Cloth, Garments, Shoe, Mobile, Pharmacy, Khad / Spray / Seed, Cola / Bottle Agency, Bakery, Food Point, Milk Shop, Food + Milk), sirf usi ke hisse nazar aate hain. Android + Windows. Hanna Software Series ki **alag app**:
 Android / iOS `com.hannasolutions.business`, Windows data `%APPDATA%\Hanna Solutions\Hanna Business`,
 installer `HannaBusiness-Setup-<version>.exe` (apna AppId). Series ki baqi apps ke saath ek hi phone / PC par chal sakti hai.
 

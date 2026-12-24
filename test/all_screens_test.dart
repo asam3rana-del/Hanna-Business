@@ -32,6 +32,12 @@ import 'package:ah_developer_kiryana_store/screens/bulk_default_unit_screen.dart
 import 'package:ah_developer_kiryana_store/screens/bulk_missing_rates_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bulk_rate_tool_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bulk_translate_screen.dart';
+import 'package:ah_developer_kiryana_store/screens/bt_bill_screen.dart';
+import 'package:ah_developer_kiryana_store/screens/bt_items_screen.dart';
+import 'package:ah_developer_kiryana_store/screens/bt_loads_screen.dart';
+import 'package:ah_developer_kiryana_store/screens/bt_office_screens.dart';
+import 'package:ah_developer_kiryana_store/screens/bt_orders_screen.dart';
+import 'package:ah_developer_kiryana_store/screens/bt_routes_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/business_pick_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/cash_register_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/cash_screen.dart';
@@ -151,6 +157,17 @@ void main() {
     'BulkMissingRatesScreen': () => BulkMissingRatesScreen(),
     'BulkRateToolScreen': () => BulkRateToolScreen(),
     'BulkTranslateScreen': () => BulkTranslateScreen(),
+    'BtBillScreen': () => BtBillScreen(),
+    'BtChillersScreen': () => BtChillersScreen(),
+    'BtClaimsScreen': () => BtClaimsScreen(),
+    'BtItemFormScreen': () => BtItemFormScreen(),
+    'BtItemsScreen': () => BtItemsScreen(),
+    'BtLoadFormScreen': () => BtLoadFormScreen(),
+    'BtLoadsScreen': () => BtLoadsScreen(),
+    'BtOrdersScreen': () => BtOrdersScreen(),
+    'BtReportScreen': () => BtReportScreen(),
+    'BtRoutesScreen': () => BtRoutesScreen(),
+    'BtSchemesScreen': () => BtSchemesScreen(),
     'BusinessPickScreen': () => BusinessPickScreen(),
     'CashRegisterScreen': () => CashRegisterScreen(),
     'CashScreen': () => CashScreen(),

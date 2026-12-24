@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../app_info.dart';
 import '../db/user_repository.dart';
 import '../utils/loc.dart';
 
@@ -25,7 +26,8 @@ class Business {
   static const garments = 'garments';
   static const mobile = 'mobile';
   static const pharmacy = 'pharmacy';
-  static const all = <String>[hardware, cloth, garments, footwear, mobile, pharmacy, agri, bakery, food, milk, foodMilk];
+  static const agency = 'agency';
+  static const all = <String>[hardware, cloth, garments, footwear, mobile, pharmacy, agri, agency, bakery, food, milk, foodMilk];
 
   /// '' = abhi chuna nahi gaya.
   static final ValueNotifier<String> notifier = ValueNotifier<String>('');
@@ -36,6 +38,10 @@ class Business {
   static bool get isHardware => current == hardware;
   static bool get isBakery => current == bakery;
   static bool get isAgri => current == agri;
+  static bool get isAgency => current == agency;
+
+  /// Purchase ke baad batch / expiry poochi jati hai (db/ag_lots_repository.dart).
+  static bool get hasLots => isAgri || isAgency;
   static bool get isMobile => current == mobile;
   static bool get isFootwear => current == footwear;
   static bool get isGarments => current == garments;
@@ -44,8 +50,8 @@ class Business {
   static bool get hasSizes => isFootwear || isGarments;
   static bool get isPharmacy => current == pharmacy;
 
-  /// Apni screens screens/biz_kit.dart se (agri, cloth, garments, footwear, mobile, pharmacy).
-  static bool get hasKit => const {agri, cloth, garments, footwear, mobile, pharmacy}.contains(current);
+  /// Apni screens screens/biz_kit.dart se (agri, agency, cloth, garments, footwear, mobile, pharmacy).
+  static bool get hasKit => const {agri, agency, cloth, garments, footwear, mobile, pharmacy}.contains(current);
 
   /// Sale se quotation banti hai.
   static bool get hasQuotes => isHardware || isAgri;
@@ -55,7 +61,14 @@ class Business {
   static bool get hasFood => current != milk && hasCounter;
   static bool get hasMilk => hasCounter && !isBakery && current != food;
 
+  /// Alag app: karobar pakka, badla nahi ja sakta.
+  static bool get fixed => AppInfo.onlyBusiness.isNotEmpty;
+
   static Future<String> load() async {
+    if (fixed) {
+      _set(AppInfo.onlyBusiness);
+      return current;
+    }
     final v = await UserRepository.instance.getSetting(settingKey) ?? '';
     _set(all.contains(v) ? v : '');
     return current;
@@ -69,6 +82,7 @@ class Business {
 
   /// Doosri database khuli (demo shop / backup restore): us mein karobar likha ho to wahi, warna [was] hi rahe.
   static Future<void> adopt(String was) async {
+    if (fixed) return _set(AppInfo.onlyBusiness);
     final v = await UserRepository.instance.getSetting(settingKey) ?? '';
     if (all.contains(v)) return _set(v);
     if (all.contains(was)) await save(was);
@@ -87,6 +101,7 @@ class Business {
         mobile => Loc.t('Mobile Shop', 'موبائل شاپ'),
         pharmacy => Loc.t('Pharmacy', 'فارمیسی'),
         agri => Loc.t('Khad, Spray & Seed', 'کھاد، سپرے اور بیج'),
+        agency => Loc.t('Cola / Bottle Agency', 'بوتل ایجنسی'),
         bakery => Loc.t('Bakery & Sweets', 'بیکری اور سویٹس'),
         food => Loc.t('Food Point', 'فوڈ پوائنٹ'),
         milk => Loc.t('Milk Shop', 'ملک شاپ'),

@@ -70,8 +70,7 @@ class StockAdjustmentRepository {
     if (!Permissions.can('stock_adjustment')) {
       throw const StockAdjustmentException('Stock Adjustment sirf Admin/Manager kar sakta hai');
     }
-    final db = await AppDatabase.instance.database;
-    await db.transaction((txn) async {
+    await AppDatabase.instance.atomic((txn) async {
       final rows = await txn.query('products', where: 'barcode=?', whereArgs: [barcode], limit: 1);
       if (rows.isEmpty) throw const StockAdjustmentException('Product nahi mila');
       final product = Product.fromMap(rows.first);

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../db/ag_lots_repository.dart';
 import '../db/ag_records_repository.dart';
+import '../db/agency_repository.dart';
 import '../db/agri_repository.dart';
 import '../db/cloth_repository.dart';
 import '../db/dashboard_board_repository.dart' show TopGroup;
@@ -19,7 +20,9 @@ import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
 import '../utils/medical_expiry.dart';
+import '../utils/slip_pdf_data.dart' show slipDate;
 import '../widgets/ag_ui.dart' show agG;
+import '../widgets/bt_ui.dart' show btText;
 import 'acre_calc_screen.dart';
 import 'ag_company_rates_screen.dart';
 import 'ag_expiry_screen.dart';
@@ -29,6 +32,12 @@ import 'agri_item_form_screen.dart';
 import 'agri_item_screen.dart';
 import 'agri_items_screen.dart';
 import 'agri_stock_report_screen.dart';
+import 'bt_bill_screen.dart';
+import 'bt_items_screen.dart';
+import 'bt_loads_screen.dart';
+import 'bt_office_screens.dart';
+import 'bt_orders_screen.dart';
+import 'bt_routes_screen.dart';
 import 'cloth_article_form_screen.dart';
 import 'cloth_article_screen.dart';
 import 'cloth_articles_screen.dart';
@@ -51,7 +60,7 @@ import 'shoe_old_stock_screen.dart';
 import 'shoe_size_report_screen.dart';
 import 'wallet_screen.dart';
 
-/// Agri, cloth, garments, mobile, footwear aur pharmacy ke apne hisse — EK jagah. Dashboard ke button, PC ka sidebar, Settings
+/// Agri, cola agency, cloth, garments, mobile, footwear aur pharmacy ke apne hisse — EK jagah. Dashboard ke button, PC ka sidebar, Settings
 /// ki list aur Reports sab yahin se bante hain. (Hardware aur counter wale karobar seedha un screens mein hain.)
 ///
 /// Naya karobar: services/business_type.dart mein naam, yahan [bizLinks] + [loadBizDash] mein us ka hissa.
@@ -104,6 +113,31 @@ List<BizLink> bizLinks() {
         BizLink('acre', 'Acre Calculator', 'ایکڑ کا حساب', 'Land to bags & bottles', 'زمین سے بوری اور بوتل',
             Icons.calculate_outlined, BizTone.purple, () => const AcreCalcScreen()),
         stickers,
+      ];
+    case Business.agency:
+      return [
+        BizLink('bt_routes', 'Routes & Shops', 'روٹ اور دکانیں', 'Bill, order, receive at each shop', 'ہر دکان پر بل، آرڈر، وصولی',
+            Icons.route_outlined, BizTone.teal, () => const BtRoutesScreen()),
+        BizLink('bt_bill', 'Shop Bill', 'دکان کا بل', 'Packs, scheme, van or godown', 'پیک، سکیم، گاڑی یا گودام', Icons.receipt_long,
+            BizTone.purple, () => const BtBillScreen()),
+        BizLink('bt_orders', 'Orders', 'آرڈرز', 'Booked, to be delivered', 'بک ہوئے، پہنچانے ہیں', Icons.event_note_outlined, BizTone.pink,
+            () => const BtOrdersScreen()),
+        BizLink('bt_vans', 'Vans', 'گاڑیاں', 'Morning load, evening settlement', 'صبح لوڈ، شام کا حساب', Icons.local_shipping_outlined,
+            BizTone.amber, () => const BtLoadsScreen()),
+        BizLink('bt_items', 'Bottles & Rates', 'بوتلیں اور ریٹ', 'Stock in godown and on vans', 'گودام اور گاڑیوں کا سٹاک',
+            Icons.local_drink_outlined, BizTone.blue, () => const BtItemsScreen()),
+        BizLink('bt_schemes', 'Schemes', 'سکیمیں', '10 packs, 1 free', '10 پیک پر 1 مفت', Icons.card_giftcard, BizTone.coral,
+            () => const BtSchemesScreen()),
+        BizLink('bt_chillers', 'Chillers', 'چلر / فریج', 'Which shop has which one', 'کون سا چلر کس دکان پر', Icons.kitchen_outlined,
+            BizTone.blue, () => const BtChillersScreen()),
+        if (am)
+          BizLink('bt_claims', 'Company Claims', 'کمپنی کلیم', 'Scheme, leak, expiry', 'سکیم، لیک، ایکسپائری', Icons.assignment_return_outlined,
+              BizTone.amber, () => const BtClaimsScreen()),
+        if (am)
+          BizLink('bt_report', 'Agency Report', 'ایجنسی رپورٹ', 'By salesman, route, size', 'سیلز مین، روٹ، سائز وار', Icons.bar_chart,
+              BizTone.teal, () => const BtReportScreen(), report: true),
+        BizLink('bt_expiry', 'Expiry Report', 'ایکسپائری رپورٹ', 'Expired & soon to expire', 'ایکسپائر اور جلد ہونے والا', Icons.event_busy_outlined,
+            BizTone.coral, () => const AgExpiryScreen(), report: true),
       ];
     case Business.cloth:
       return [
@@ -192,6 +226,11 @@ List<BizPill> bizPills() {
         if (admin) BizPill('New Item', 'نیا آئٹم', Icons.add_box_outlined, () => const AgriItemFormScreen(), outlined: false),
         BizPill('Fasal Khata', 'فصل کھاتہ', Icons.grass, () => const KhatasScreen()),
         BizPill('Stock', 'سٹاک', Icons.assessment_outlined, () => const AgriStockReportScreen()),
+      ],
+    Business.agency => [
+        BizPill('Shop Bill', 'دکان کا بل', Icons.receipt_long, () => const BtBillScreen(), outlined: false),
+        BizPill('Routes', 'روٹ', Icons.route_outlined, () => const BtRoutesScreen()),
+        BizPill('Vans', 'گاڑیاں', Icons.local_shipping_outlined, () => const BtLoadsScreen()),
       ],
     Business.cloth => [
         if (admin) BizPill('New Design', 'نیا ڈیزائن', Icons.add_box_outlined, () => const ClothArticleFormScreen(), outlined: false),
@@ -340,6 +379,53 @@ Future<BizDash?> loadBizDash() async {
             TopGroup(key: a.key, name: a.item, brand: a.company, category: agG(a.group), products: [for (final v in a.variants) v.product]),
         ],
         openItem: (k) => AgriItemScreen(itemKey: k),
+      );
+    case Business.agency:
+      final repo = AgencyRepository.instance;
+      final items = await repo.items();
+      final orders = await repo.orders();
+      final today = AgencyRepository.dayStart();
+      final due = orders.where((o) => o.day <= today).length;
+      final open = [for (final l in await repo.loads(openOnly: true)) if (am || AgencyRepository.same(l.salesman, AgencyRepository.me())) await repo.view(l)];
+      final now = DateTime.now();
+      final day = await repo.report(today, DateTime(now.year, now.month, now.day + 1).millisecondsSinceEpoch);
+      final low = [for (final i in items) if (i.product.stock <= i.product.reorderLevel) i]
+        ..sort((a, b) => (a.product.stock / a.perPack).compareTo(b.product.stock / b.perPack));
+      final expiring = (await AgLotsRepository.instance.expiring()).length;
+      final claims = am ? (await repo.claims()).where((c) => c.pending).fold<double>(0.0, (a, c) => a + c.amount) : 0.0;
+      final late = open.where((v) => v.load.at < today).length;
+      return BizDash(
+        figures: [
+          (_n(day.total.packs), Loc.t('Packs sold today', 'آج بکے پیک')),
+          ('${open.length}', Loc.t('Vans out', 'باہر گاڑیاں')),
+        ],
+        kpis: [
+          BizKpi(Icons.local_shipping_outlined, Loc.t('Vans out', 'باہر گاڑیاں'), '${open.length}', BizTone.teal, () => const BtLoadsScreen(),
+              hint: open.isEmpty ? null : '${Loc.t('cash', 'کیش')} ${_rs(open.fold(0.0, (a, v) => a + v.cashDue))}'),
+          BizKpi(Icons.event_note_outlined, Loc.t('Orders to deliver', 'پہنچانے والے آرڈر'), '${orders.length}', BizTone.pink,
+              () => const BtOrdersScreen(), hint: due > 0 ? Loc.t('$due due now', '$due آج تک کے') : null),
+          if (am)
+            BizKpi(Icons.assignment_return_outlined, Loc.t('Claims pending', 'باقی کلیم'), _rs(claims), BizTone.coral, () => const BtClaimsScreen()),
+          if (am)
+            BizKpi(Icons.inventory_2_outlined, stockLabel(), _rs(items.fold(0.0, (a, i) => a + i.product.stock / i.perPack * i.product.cost)),
+                BizTone.amber, () => const BtItemsScreen(), hint: atCost),
+        ],
+        boardTitle: Loc.t('BOTTLES TO ORDER', 'منگوانے والی بوتلیں'),
+        boardAll: full,
+        boardOpen: () => const BtItemsScreen(lowOnly: true),
+        emptyText: items.isEmpty
+            ? Loc.t('No bottles yet — add them from Bottles & Rates', 'ابھی کوئی بوتل نہیں — "بوتلیں اور ریٹ" سے شامل کریں')
+            : Loc.t('Enough stock of every bottle', 'سب بوتلیں کافی ہیں'),
+        cards: [
+          for (final v in open)
+            if (v.load.at < today)
+              BizCard(Loc.t('NOT SETTLED', 'حساب باقی'), v.load.salesman, Loc.t('Van of ${slipDate(DateTime.fromMillisecondsSinceEpoch(v.load.at))}', '${slipDate(DateTime.fromMillisecondsSinceEpoch(v.load.at))} کی گاڑی'),
+                  Loc.t('cash', 'کیش'), _rs(v.cashDue), () => BtLoadScreen(id: v.load.id), bad: true),
+          for (final i in low)
+            BizCard(i.product.stock <= 0 ? Loc.t('FINISHED', 'ختم') : Loc.t('LOW', 'کم'), i.product.name, i.brand, i.size, btText(i.product.stock, i),
+                () => const BtItemsScreen(lowOnly: true), bad: i.product.stock <= 0),
+        ],
+        badges: {'bt_orders': due, 'bt_vans': late, 'bt_items': low.length, 'bt_expiry': expiring},
       );
     case Business.cloth:
       final list = await ClothRepository.instance.articles();

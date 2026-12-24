@@ -246,8 +246,8 @@ class PaymentRepository {
 
   /// Customer ki ek raqam KAI bills par (purane pehle) — ek transaction, har bill ka alag payment row
   /// (bill ka `paid` + party balance + cash entry sab theek). [shares] ke baad bachi [generalAmount] bina bill
-  /// ke (previous balance / advance) payment banti hai.
-  Future<void> saveAllocated({
+  /// ke (previous balance / advance) payment banti hai. Wapas: payment ka reference (baqi rows `<ref>-b1`, `<ref>-g`).
+  Future<String> saveAllocated({
     required bool isCustomer,
     required int partyId,
     required String partyName,
@@ -259,10 +259,9 @@ class PaymentRepository {
   }) async {
     final total = shares.fold<double>(0.0, (s, e) => s + e.value) + generalAmount;
     if (!total.isFinite || total <= 0) throw ArgumentError('Amount must be greater than 0');
-    final db = await AppDatabase.instance.database;
     final partyType = isCustomer ? 'customer' : 'supplier';
     final base = 'manual-$partyType-$partyId-${DeviceTag.current}-${DateTime.now().millisecondsSinceEpoch}';
-    await db.transaction((txn) async {
+    await AppDatabase.instance.atomic((txn) async {
       var i = 0;
       for (final s in shares) {
         if (s.value <= 0.009) continue;
@@ -295,6 +294,7 @@ class PaymentRepository {
       if (isCustomer) await _renewDueDates(txn, partyId);
     });
     await _refreshParties();
+    return base;
   }
 
   /// Ek payment row + party balance + cash row + (agar linked) bill ka `paid`.

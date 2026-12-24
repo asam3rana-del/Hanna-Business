@@ -6,6 +6,8 @@ class AppInfo {
   static const developer = 'Asam Hameed';
   static const business = 'Hanna Solutions';
   static const appId = 'com.hannasolutions.business';
+  /// Sirf ek karobar wali alag app (maslan Hanna Agency) mein us ka naam; khali = shuru mein poocho.
+  static const onlyBusiness = '';
   static const address = 'Hanna Solutions, Bhikhi, District Sheikhupura';
   static const supportEmail = 'hannasolutions1@gmail.com';
   static const supportPhone = '03006296815';

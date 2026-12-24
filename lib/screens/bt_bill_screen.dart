@@ -1,0 +1,541 @@
+import 'package:flutter/material.dart';
+
+import '../db/agency_repository.dart';
+import '../db/sale_repository.dart';
+import '../db/user_repository.dart';
+import '../models/agency.dart';
+import '../models/product.dart' show ProductSearch;
+import '../services/credit_override_policy.dart';
+import '../services/credit_risk.dart';
+import '../theme/theme_manager.dart';
+import '../utils/bill_doc.dart';
+import '../utils/discount_calculator.dart';
+import '../utils/due_days.dart';
+import '../utils/loc.dart';
+import '../utils/rate_mode.dart';
+import '../utils/slip_pdf_data.dart' show slipDate, slipMoney;
+import '../widgets/ag_ui.dart';
+import '../widgets/bt_ui.dart';
+import 'bill_preview_screen.dart';
+
+/// Dukaan par khare khare bill ya order: pack ke + / - button, scheme khud, ek hi screen.
+class BtBillScreen extends StatefulWidget {
+  const BtBillScreen({super.key, this.shop, this.routeId = '', this.order, this.loadId, this.orderFirst = false});
+  final BtShopRow? shop;
+  final String routeId;
+
+  /// Is order ka bill banana / order badalna.
+  final BtOrder? order;
+  final String? loadId;
+
+  /// Bara button "Order" ho (booking), warna "Bill".
+  final bool orderFirst;
+
+  @override
+  State<BtBillScreen> createState() => _BtBillScreenState();
+}
+
+class _BtBillScreenState extends State<BtBillScreen> {
+  final _repo = AgencyRepository.instance;
+  bool _ready = false, _busy = false;
+  String? _error;
+  BtShopRow? _shop;
+  List<BtItem> _items = const [];
+  Map<String, BtItem> _map = const {};
+  List<BtScheme> _schemes = const [];
+  List<BtLoad> _loads = const [];
+  Map<String, double> _onVans = const {};
+  Map<String, double> _vanLeft = const {};
+  String _loadId = '', _routeId = '', _size = '';
+  final Map<String, double> _cart = {}, _rates = {};
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    try {
+      final items = await _repo.items();
+      final schemes = await _repo.schemes();
+      final loads = await _repo.loads(openOnly: true);
+      final vans = await _repo.onVans();
+      final o = widget.order;
+      var shop = widget.shop;
+      if (shop == null && o != null) {
+        final all = await _repo.shops();
+        shop = all.where((s) => s.key == o.shopKey).firstOrNull ?? all.where((s) => AgencyRepository.same(s.name, o.shop)).firstOrNull;
+      }
+      // Gaari: jo batayi gayi > meri apni > (salesman login na ho aur ek hi gaari is route par ho) wahi.
+      final mine = loads.where((l) => AgencyRepository.same(l.salesman, AgencyRepository.me())).firstOrNull;
+      final route = o?.routeId ?? (widget.routeId.isNotEmpty ? widget.routeId : (shop?.shop.routeId ?? ''));
+      final onRoute = loads.where((l) => route.isNotEmpty && l.routeId == route).toList();
+      _loadId = widget.loadId ?? mine?.id ?? (onRoute.length == 1 ? onRoute.single.id : '');
+      _items = items;
+      _map = {for (final i in items) i.code: i};
+      _schemes = schemes;
+      _loads = loads;
+      _onVans = vans;
+      _shop = shop;
+      _routeId = route;
+      if (o != null) {
+        for (final l in o.lines) {
+          if (!_map.containsKey(l.code)) continue;
+          _cart[l.code] = l.qty;
+          _rates[l.code] = l.rate;
+        }
+        if (_cart.length < o.lines.length) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) agToast(context, Loc.t('Some items of this order are no longer in the list', 'آرڈر کے کچھ آئٹم اب لسٹ میں نہیں'));
+          });
+        }
+      }
+      await _loadVan();
+      if (mounted) setState(() => _ready = true);
+    } catch (e) {
+      if (mounted) setState(() => _error = btError(e));
+    }
+  }
+
+  Future<void> _loadVan() async {
+    final l = _loads.where((x) => x.id == _loadId).firstOrNull;
+    if (l == null) {
+      _loadId = '';
+      _vanLeft = const {};
+      return;
+    }
+    final v = await _repo.view(l);
+    _vanLeft = {for (final c in v.codes) c: v.left(c)};
+    if (_routeId.isEmpty) _routeId = l.routeId;
+  }
+
+  // ---------------------------------------------------------------- hisaab
+
+  RateMode get _mode => rateModeFromString(_shop?.customer.rateType);
+  double _rate(BtItem i) => _rates[i.code] ?? basePriceFor(i.product, _mode);
+  List<BtFree> get _free => btFreeFor(_cart, _map, _schemes, DateTime.now());
+  double get _subtotal => _cart.entries.fold(0.0, (a, e) => a + e.value / _map[e.key]!.perPack * _rate(_map[e.key]!));
+
+  /// Is jagah (gaari ya godown) kitna maujood hai.
+  double _have(BtItem i) => _loadId.isNotEmpty ? (_vanLeft[i.code] ?? 0) : i.product.stock - (_onVans[i.code] ?? 0);
+
+  List<BtLine> get _lines => [
+        for (final i in _items)
+          if ((_cart[i.code] ?? 0) > 0) BtLine(i.code, i.product.name, _cart[i.code]!, _rate(i)),
+      ];
+
+  void _setQty(BtItem i, double q) => setState(() => q > 0 ? _cart[i.code] = q : _cart.remove(i.code));
+
+  Future<void> _editRate(BtItem i) async {
+    final c = TextEditingController(text: btNum(_rate(i)));
+    await btForm(
+      context,
+      title: i.product.name,
+      fields: (_, __) => [AgNumField(c, Loc.t('Rate for this bill (per pack)', 'اس بل کا ریٹ (فی پیک)'), autofocus: true)],
+      save: () async {
+        final v = agNum(c);
+        if (v <= 0) throw ArgumentError('Rate likhein');
+        setState(() => _rates[i.code] = v);
+      },
+    );
+  }
+
+  Future<void> _chooseShop() async {
+    final s = await btPickShop(context, routeId: _routeId);
+    if (s == null || !mounted) return;
+    setState(() {
+      _shop = s;
+      if (s.shop.routeId.isNotEmpty) _routeId = s.shop.routeId;
+    });
+  }
+
+  // ---------------------------------------------------------------- save
+
+  Future<void> _saveOrder() async {
+    if (_busy) return;
+    if (_shop == null) return _chooseShop();
+    if (_cart.isEmpty) return agToast(context, Loc.t('Add items first', 'پہلے آئٹم لکھیں'));
+    var day = widget.order?.day ?? AgencyRepository.dayStart(DateTime.now().add(const Duration(days: 1)));
+    final note = TextEditingController(text: widget.order?.note ?? '');
+    final ok = await btForm(
+      context,
+      title: _shop!.name,
+      fields: (ctx, setD) => [
+        Text('${Loc.t('Order total', 'آرڈر کی رقم')}: ${slipMoney(_subtotal)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.event, size: 18),
+          label: Text('${Loc.t('Deliver on', 'پہنچانا ہے')}: ${slipDate(DateTime.fromMillisecondsSinceEpoch(day))}'),
+          onPressed: () async {
+            final now = DateTime.now();
+            final d = DateTime.fromMillisecondsSinceEpoch(day);
+            final x = await showDatePicker(
+                context: ctx,
+                initialDate: d.isBefore(DateTime(now.year, now.month, now.day)) ? now : d,
+                firstDate: DateTime(now.year, now.month, now.day),
+                lastDate: now.add(const Duration(days: 60)));
+            if (x != null) setD(() => day = AgencyRepository.dayStart(x));
+          },
+        ),
+        TextField(controller: note, decoration: agDec(Loc.t('Note (optional)', 'نوٹ (اختیاری)'))),
+      ],
+      save: () => _repo.saveOrder(
+          id: widget.order?.id, shop: _shop!.name, shopKey: _shop!.key, routeId: _routeId, lines: _lines, day: day, note: note.text),
+      ok: Loc.t('Save order', 'آرڈر محفوظ کریں'),
+    );
+    if (ok && mounted) {
+      agToast(context, Loc.t('Order saved', 'آرڈر محفوظ ہو گیا'));
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  Future<void> _bill() async {
+    if (_busy) return;
+    if (_cart.isEmpty) return agToast(context, Loc.t('Add items first', 'پہلے آئٹم لکھیں'));
+    // Gaari / godown se zyada: aksar load ya qty likhne ki ghalti.
+    final need = {..._cart};
+    for (final f in _free) {
+      need[f.item.code] = (need[f.item.code] ?? 0) + f.qty;
+    }
+    final over = [for (final e in need.entries) if (e.value > _have(_map[e.key]!) + 1e-6) _map[e.key]!];
+    if (over.isNotEmpty) {
+      final where = _loadId.isNotEmpty ? Loc.t('on the van', 'گاڑی پر') : Loc.t('in godown', 'گودام میں');
+      final ok = await agConfirm(
+          context,
+          Loc.t('Not enough stock $where', '$where اتنا مال نہیں'),
+          [for (final i in over) '${i.product.name}: ${btText(_have(i), i)}'].join('\n'),
+          Loc.t('Bill anyway', 'پھر بھی بل بنائیں'));
+      if (!ok || !mounted) return;
+    }
+    final pay = await showModalBottomSheet<_Pay>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _PaySheet(subtotal: _subtotal, shop: _shop, discount: widget.order?.discount ?? 0),
+    );
+    if (pay == null || !mounted) return;
+    final due = pay.total - pay.paid;
+    if (due > 0.009 && _shop == null) {
+      agToast(context, Loc.t('Choose the shop for udhaar', 'ادھار کے لیے دکان چنیں'));
+      return _chooseShop();
+    }
+    if (due > 0.009 && !await _riskOk()) return;
+    if (mounted) await _save(pay);
+  }
+
+  /// Purana baqi late ho to poocho (ya sirf Admin / Manager).
+  Future<bool> _riskOk() async {
+    final r = await loadCreditRiskByName(_shop!.name);
+    if (!r.risky) return true;
+    final may = await CreditOverridePolicy.currentUserMayOverride();
+    if (!mounted) return false;
+    final text = [
+      if (r.lateAmount > 0.009) Loc.t('${slipMoney(r.lateAmount)} is late by ${r.maxDaysLate} days.', '${slipMoney(r.lateAmount)} ${r.maxDaysLate} دن سے لیٹ ہے۔'),
+      if (r.promiseBroken) Loc.t('Last payment promise was broken.', 'پچھلا وعدہ پورا نہیں ہوا۔'),
+      if (!may) Loc.t('Only Admin / Manager can give more udhaar.', 'مزید ادھار صرف ایڈمن / مینیجر دے سکتا ہے۔'),
+    ].join('\n');
+    if (!may) {
+      await showDialog<void>(context: context, builder: (c) => AlertDialog(title: Text(_shop!.name), content: Text(text), actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))]));
+      return false;
+    }
+    return agConfirm(context, Loc.t('Old dues pending', 'پرانا بقایا باقی ہے'), text, Loc.t('Give udhaar', 'ادھار دیں'));
+  }
+
+  Future<void> _save(_Pay pay, {bool override = false}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final lines = _lines, free = _free;
+    final shop = _shop;
+    try {
+      final c = shop?.customer;
+      final due = pay.total - pay.paid;
+      final days = effectiveDueDays(customerDays: c?.dueDays ?? 0, shopDays: parseShopDueDays(await UserRepository.instance.getSetting(kDueDaysSetting)));
+      final invoice = await _repo.saveBill(
+        shop: shop?.name ?? '',
+        shopKey: shop?.key ?? '',
+        routeId: _routeId,
+        loadId: _loadId,
+        orderId: widget.order?.id ?? '',
+        lines: lines,
+        free: free,
+        discount: pay.discount,
+        paid: pay.paid,
+        method: pay.method,
+        saleType: rateModeName(_mode),
+        dueDateMillis: due > 0.009 && days > 0 ? AgencyRepository.dayStart(DateTime.now().add(Duration(days: days))) : 0,
+        overrideCreditLimit: override,
+      );
+      if (!mounted) return;
+      final sl = AgencyRepository.saleLines(lines, free, _map);
+      final again = await BillPreviewScreen.open(
+        context,
+        BillDoc(
+          isPurchase: false,
+          ref: invoice,
+          date: DateTime.now(),
+          partyName: shop?.name ?? '',
+          items: [for (final l in sl) BillItem(name: l.itemName, qty: l.qty, unit: l.unit, rate: l.unitPrice, amount: l.amount)],
+          subtotal: _subtotal,
+          discount: pay.discount,
+          total: pay.total,
+          paid: pay.paid,
+          paymentMethod: pay.paid <= 0.009 ? 'Credit' : pay.method,
+        ),
+        showNewBill: widget.shop == null && widget.order == null,
+        justSaved: true,
+      );
+      if (!mounted) return;
+      if (again == 'new' && widget.shop == null && widget.order == null) {
+        _cart.clear();
+        _rates.clear();
+        _shop = null;
+        setState(() => _ready = false);
+        await _init();
+      } else {
+        Navigator.of(context).pop(true);
+      }
+    } on SaleCreditLimitException catch (e) {
+      final may = await CreditOverridePolicy.currentUserMayOverride();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final text = Loc.t('Limit ${slipMoney(e.creditLimit)}, balance will be ${slipMoney(e.projectedBalance)}.',
+          'حد ${slipMoney(e.creditLimit)} ہے، بقایا ${slipMoney(e.projectedBalance)} ہو جائے گا۔');
+      if (!may) return agToast(context, '$text ${Loc.t('Ask Admin / Manager.', 'ایڈمن / مینیجر سے پوچھیں۔')}');
+      if (await agConfirm(context, Loc.t('Credit limit crossed', 'ادھار کی حد سے زیادہ'), text, Loc.t('Save anyway', 'پھر بھی محفوظ کریں')) && mounted) {
+        await _save(pay, override: true);
+      }
+    } on SaleStockException catch (e) {
+      if (mounted) agToast(context, e.message);
+    } catch (e) {
+      if (mounted) agToast(context, btError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // ---------------------------------------------------------------- UI
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ThemeManager.palette;
+    final title = widget.order != null
+        ? Loc.t('Order Bill', 'آرڈر کا بل')
+        : widget.orderFirst
+            ? Loc.t('New Order', 'نیا آرڈر')
+            : Loc.t('New Bill', 'نیا بل');
+    if (_error != null || !_ready) {
+      return Scaffold(
+          backgroundColor: p.bg,
+          appBar: agBar(title),
+          body: _error != null ? AgEmpty(_error!, icon: Icons.error_outline) : const Center(child: CircularProgressIndicator()));
+    }
+    final sizes = <String>[];
+    for (final i in _items) {
+      if (!sizes.contains(i.size)) sizes.add(i.size);
+    }
+    final q = _query.toLowerCase();
+    final show = [
+      for (final i in _items)
+        if ((_size.isEmpty || i.size == _size) && (q.isEmpty || i.product.matchesQuery(q))) i,
+    ];
+    final free = _free;
+    return PopScope(
+      canPop: _cart.isEmpty || _busy,
+      onPopInvokedWithResult: (did, _) async {
+        if (did) return;
+        final nav = Navigator.of(context);
+        if (await agConfirm(context, Loc.t('Leave this bill?', 'بل چھوڑ دیں؟'), Loc.t('Items written here will be lost.', 'یہاں لکھے آئٹم ختم ہو جائیں گے۔'),
+            Loc.t('Leave', 'چھوڑ دیں'), danger: true)) {
+          nav.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: p.bg,
+        appBar: agBar(title),
+        bottomNavigationBar: _items.isEmpty ? null : _bottom(p, free),
+        body: _items.isEmpty
+            ? AgEmpty(Loc.t('No bottles yet.\nAdmin adds them from Bottles & Rates.', 'ابھی کوئی بوتل نہیں۔\nایڈمن "بوتلیں اور ریٹ" سے شامل کرے۔'), icon: Icons.local_drink_outlined)
+            : btBody([
+                _header(p),
+                if (_items.length > 8) ...[
+                  TextField(decoration: agDec(Loc.t('Search bottle', 'بوتل تلاش کریں'), icon: Icons.search), onChanged: (v) => setState(() => _query = v.trim())),
+                  const SizedBox(height: 6),
+                ],
+                if (sizes.length > 1) AgChips<String>(options: [('', Loc.t('All', 'سب')), for (final s in sizes) (s, s)], selected: _size, onTap: (v) => setState(() => _size = v)),
+                const SizedBox(height: 6),
+                for (final i in show) _itemRow(p, i, free),
+              ], padding: const EdgeInsets.fromLTRB(12, 12, 12, 16)),
+      ),
+    );
+  }
+
+  Widget _header(AppPalette p) {
+    final s = _shop;
+    return AgCard(
+      onTap: _chooseShop,
+      border: s == null ? p.teal : null,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.storefront_outlined, color: p.teal),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(s?.name ?? Loc.t('Choose shop (or cash customer)', 'دکان چنیں (یا نقد گاہک)'),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textDark)),
+          ),
+          if (s != null && s.due.abs() > 0.5)
+            Text(slipMoney(s.due), style: TextStyle(fontWeight: FontWeight.w900, color: s.due > 0 ? p.red : p.teal)),
+        ]),
+        if (_loads.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          btChoice<String>(
+            Loc.t('Stock from', 'مال کہاں سے'),
+            [('', Loc.t('Godown', 'گودام')), for (final l in _loads) (l.id, '${Loc.t('Van', 'گاڑی')}: ${l.salesman}')],
+            _loadId,
+            (v) async {
+              _loadId = v;
+              await _loadVan();
+              if (mounted) setState(() {});
+            },
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _itemRow(AppPalette p, BtItem i, List<BtFree> free) {
+    final f = free.where((x) => x.item.code == i.code).firstOrNull;
+    final have = _have(i);
+    return AgCard(
+      child: Row(children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => _editRate(i),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(i.product.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: p.textDark)),
+              Text('${slipMoney(_rate(i))}${_rates.containsKey(i.code) ? ' ✎' : ''}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.teal)),
+              Text(btText(have, i), style: TextStyle(fontSize: 12, color: have <= 0 ? p.red : p.textMuted)),
+              if (f != null) Text('+ ${btText(f.qty, i)} ${Loc.t('free', 'مفت')}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: p.flatPurpleFg)),
+            ]),
+          ),
+        ),
+        BtStepper(item: i, qty: _cart[i.code] ?? 0, onChanged: (v) => _setQty(i, v)),
+      ]),
+    );
+  }
+
+  Widget _bottom(AppPalette p, List<BtFree> free) {
+    final packs = _cart.entries.fold(0.0, (a, e) => a + e.value / _map[e.key]!.perPack);
+    final freeBottles = free.fold(0.0, (a, f) => a + f.qty);
+    final order = OutlinedButton.icon(onPressed: _busy ? null : _saveOrder, icon: const Icon(Icons.event_note_outlined, size: 18), label: Text(Loc.t('Order', 'آرڈر')));
+    final bill = FilledButton.icon(onPressed: _busy ? null : _bill, icon: const Icon(Icons.receipt_long, size: 18), label: Text(Loc.t('Make Bill', 'بل بنائیں')));
+    final main = widget.orderFirst
+        ? [
+            Expanded(child: OutlinedButton(onPressed: _busy ? null : _bill, child: Text(Loc.t('Bill', 'بل')))),
+            const SizedBox(width: 10),
+            Expanded(flex: 2, child: FilledButton.icon(onPressed: _busy ? null : _saveOrder, icon: const Icon(Icons.event_note_outlined, size: 18), label: Text(Loc.t('Save Order', 'آرڈر محفوظ')))),
+          ]
+        : [Expanded(child: order), const SizedBox(width: 10), Expanded(flex: 2, child: bill)];
+    return Material(
+      color: p.cardWhite,
+      elevation: 8,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Expanded(
+                child: Text(
+                    '${btNum((packs * 10).round() / 10)} ${Loc.t('pack', 'پیک')}${freeBottles > 0 ? '  + ${btNum(freeBottles)} ${Loc.t('btl free', 'بوتل مفت')}' : ''}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.textMuted, fontWeight: FontWeight.w700)),
+              ),
+              Text(slipMoney(_subtotal), style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: p.textDark)),
+            ]),
+            const SizedBox(height: 8),
+            Row(children: main),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Pay {
+  const _Pay(this.discount, this.total, this.paid, this.method);
+  final double discount, total, paid;
+  final String method;
+}
+
+class _PaySheet extends StatefulWidget {
+  const _PaySheet({required this.subtotal, required this.shop, this.discount = 0});
+  final double subtotal, discount;
+  final BtShopRow? shop;
+
+  @override
+  State<_PaySheet> createState() => _PaySheetState();
+}
+
+class _PaySheetState extends State<_PaySheet> {
+  late final _disc = TextEditingController(text: widget.discount > 0 ? btNum(widget.discount) : '');
+  final _paid = TextEditingController();
+  String _method = 'Cash';
+
+  BillTotals get _t => DiscountCalculator.compute(widget.subtotal, agNum(_disc), agNum(_paid));
+
+  @override
+  void dispose() {
+    _disc.dispose();
+    _paid.dispose();
+    super.dispose();
+  }
+
+  void _done(double paid) {
+    final t = _t;
+    if (agNum(_disc) > widget.subtotal) return agToast(context, Loc.t('Discount is more than the bill', 'رعایت بل سے زیادہ ہے'));
+    if (paid > t.total + 0.5) {
+      return agToast(context, Loc.t('More than the bill. Write old payment with Receive.', 'بل سے زیادہ ہے۔ پرانی رقم "وصولی" سے لکھیں۔'));
+    }
+    Navigator.pop(context, _Pay(t.discount, t.total, paid > t.total ? t.total : paid, _method));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ThemeManager.palette;
+    final t = _t;
+    final due = t.total - agNum(_paid);
+    final old = widget.shop?.due ?? 0;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(18, 0, 18, 16 + MediaQuery.of(context).viewInsets.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(slipMoney(t.total), textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: p.textDark)),
+          if (old.abs() > 0.5)
+            Text('${Loc.t('Old balance', 'پرانا بقایا')}: ${slipMoney(old)}', textAlign: TextAlign.center, style: TextStyle(color: old > 0 ? p.red : p.teal, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          AgNumField(_disc, Loc.t('Discount (Rs)', 'رعایت (روپے)'), onChanged: (_) => setState(() {})),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: () => _done(t.total), child: Text(Loc.t('Full paid', 'پوری رقم ملی')))),
+            const SizedBox(width: 10),
+            Expanded(
+                child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: p.red, side: BorderSide(color: p.red)),
+                    onPressed: () => _done(0),
+                    child: Text(Loc.t('All udhaar', 'سارا ادھار')))),
+          ]),
+          const SizedBox(height: 14),
+          btChoice(Loc.t('Paid by', 'رقم کیسے ملی'), [('Cash', Loc.t('Cash', 'نقد')), ('Bank', Loc.t('Bank / JazzCash', 'بینک / جیز کیش'))], _method, (v) => setState(() => _method = v)),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: AgNumField(_paid, Loc.t('Some paid (Rs)', 'کچھ رقم ملی (روپے)'), onChanged: (_) => setState(() {}))),
+            const SizedBox(width: 10),
+            FilledButton.tonal(onPressed: agNum(_paid) > 0 ? () => _done(agNum(_paid)) : null, child: Text(Loc.t('Save', 'محفوظ'))),
+          ]),
+          if (agNum(_paid) > 0 && due > 0)
+            Padding(padding: const EdgeInsets.only(top: 6), child: Text('${Loc.t('Udhaar', 'ادھار')}: ${slipMoney(due)}', style: TextStyle(color: p.red, fontWeight: FontWeight.w800))),
+        ]),
+      ),
+    );
+  }
+}

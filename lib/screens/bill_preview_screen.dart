@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../db/agency_repository.dart';
 import '../db/customer_repository.dart';
 import '../db/ag_lots_repository.dart';
 import '../db/ag_records_repository.dart';
@@ -67,8 +68,10 @@ class _BillPreviewScreenState extends State<BillPreviewScreen> {
         receiptFooter: (await repo.getSetting('receipt_footer')) ?? '',
         site: d.isPurchase || !Business.isHardware || d.site.isNotEmpty ? d.site : await HwRecordsRepository.instance.siteNameOf(d.ref),
         khata: d.isPurchase || !Business.isAgri || d.khata.isNotEmpty ? d.khata : await AgRecordsRepository.instance.khataNameOf(d.ref),
-        notes: d.isPurchase || !Business.isAgri || d.notes.isNotEmpty
+        notes: d.isPurchase || !(Business.isAgri || Business.isAgency) || d.notes.isNotEmpty
             ? d.notes
+            : Business.isAgency
+            ? await AgencyRepository.instance.billNotes(d.ref)
             : [
                 ...await AgLotsRepository.instance.billNotes(d.ref),
                 if (((await repo.getSetting('dealer_licence')) ?? '').trim() case final l when l.isNotEmpty) 'Dealer Licence: $l',

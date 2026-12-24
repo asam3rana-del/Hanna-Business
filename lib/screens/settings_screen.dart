@@ -554,7 +554,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: Text(Loc.t('SHOP SETUP GUIDE (new shop)', 'دکان سیٹ اپ گائیڈ (نئی دکان)')),
             ),
           ], collapsible: true),
-        if (admin)
+        if (admin && !Business.fixed)
           _card(Loc.t('Business type', 'کاروبار کی قسم'), Icons.storefront_outlined, [
             ListTile(
               contentPadding: EdgeInsets.zero,

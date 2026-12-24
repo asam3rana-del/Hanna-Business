@@ -4,6 +4,7 @@ import '../db/ag_lots_repository.dart';
 import '../db/stock_adjustment_repository.dart';
 import '../models/agri.dart' show fmtQty, fmtRs;
 import '../models/product.dart';
+import '../services/business_type.dart';
 import '../services/permissions.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
@@ -94,7 +95,9 @@ class _AgExpiryScreenState extends State<AgExpiryScreen> {
                         const SizedBox(height: 12),
                         if (rows.isEmpty)
                           AgEmpty(
-                              Loc.t('Nothing is expiring.\nBatch and expiry are asked when you save a purchase of sprays or seed.',
+                              Business.isAgency
+                                  ? Loc.t('Nothing is expiring.\nExpiry is asked when you save a purchase.', 'کچھ ایکسپائر نہیں ہو رہا۔\nخریداری محفوظ کرتے وقت ایکسپائری پوچھی جاتی ہے۔')
+                                  : Loc.t('Nothing is expiring.\nBatch and expiry are asked when you save a purchase of sprays or seed.',
                                   'کچھ ایکسپائر نہیں ہو رہا۔\nسپرے یا بیج کی خریداری محفوظ کرتے وقت بیچ اور ایکسپائری پوچھی جاتی ہے۔'),
                               icon: Icons.verified_outlined),
                         for (final r in rows) _card(p, r, cost),
