@@ -42,6 +42,10 @@ import '../widgets/contact_pick_button.dart';
 import 'cloth_article_form_screen.dart';
 import 'shoe_article_form_screen.dart';
 import '../models/cloth.dart' show clothFabrics;
+import '../models/hardware.dart' show HwGroup;
+import '../models/agri.dart' show AgGroup;
+import 'hardware_item_form_screen.dart';
+import 'agri_item_form_screen.dart';
 
 /// Mirrors PurchaseActivity.kt.
 ///
@@ -703,7 +707,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
     _saveDraftSoon();
     _toast(Business.hasSizes
         ? SizedKind.t('${lines.length} sizes • ${pairs.round()} pairs added', '${lines.length} سائز • ${pairs.round()} جوڑے شامل')
-        : Loc.t('${lines.length} colors added', '${lines.length} رنگ شامل'));
+        : Loc.t('${lines.length} item(s) added', '${lines.length} آئٹم شامل'));
   }
 
   void _editLine(int i) {
@@ -763,11 +767,16 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
   Future<void> _promptAddProduct(String prefillName) async {
     // Pehle poora article form: article no., brand, category, rang, size aur khareede hue adad seedha bill mein.
     // "Saada item" (polish, moze ...) chunein to khali list aati hai aur neeche wala chhota form khulta hai.
-    if (Business.hasSizes || Business.current == Business.cloth) {
+    final fullForm = Business.hasSizes || Business.current == Business.cloth || (Session.isAdmin && (Business.isHardware || Business.isAgri));
+    if (fullForm) {
       final cost = _mainRate, sale = _mainRetail;
       final lines = Business.hasSizes
           ? await ShoeArticleFormScreen.openForPurchase(context, name: prefillName, cost: cost, sale: sale)
-          : await ClothArticleFormScreen.openForPurchase(context, name: prefillName, cost: cost, sale: sale);
+          : Business.isHardware
+              ? await HardwareItemFormScreen.openForPurchase(context, name: prefillName, cost: cost, sale: sale)
+              : Business.isAgri
+                  ? await AgriItemFormScreen.openForPurchase(context, name: prefillName, cost: cost, sale: sale)
+                  : await ClothArticleFormScreen.openForPurchase(context, name: prefillName, cost: cost, sale: sale);
       if (lines == null || !mounted) return;
       if (lines.isNotEmpty) {
         setState(_clearItemEntry);
@@ -798,7 +807,12 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
       }
     } catch (_) {}
     // Tayyar qismen bhi (sirf apni banai hui nahi).
-    for (final c in [if (Business.hasSizes) ...SizedKind.current.categories, if (Business.current == Business.cloth) ...clothFabrics]) {
+    for (final c in [if (Business.hasSizes) ...SizedKind.current.categories, if (Business.current == Business.cloth) ...clothFabrics,
+      if (Business.isHardware) ...HwGroup.all.map(HwGroup.english),
+      if (Business.isAgri) ...AgGroup.all.map(AgGroup.english),
+      if (Business.isMobile) ...const ['Cover', 'Glass Protector', 'Charger', 'Data Cable', 'Handsfree', 'Bluetooth', 'Power Bank', 'Battery', 'Memory Card', 'USB', 'Speaker', 'Smart Watch', 'Spare Parts'],
+      if (Business.hasCounter) ...const ['Milk & Dairy', 'Meat & Chicken', 'Vegetables', 'Fruit', 'Grocery', 'Spices', 'Oil & Ghee', 'Flour & Rice', 'Cold Drinks', 'Bakery', 'Packing', 'Gas & Fuel'],
+    ]) {
       if (!categoryNames.any((e) => e.toLowerCase() == c.toLowerCase())) categoryNames.add(c);
     }
     var unit = unitNames.contains(_selectedUnit) ? _selectedUnit : unitNames.first;

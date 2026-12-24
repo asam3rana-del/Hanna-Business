@@ -71,7 +71,7 @@ Future<UnitSelection?> showUnitDialog(
   var chosenQuickSaleDefaultUnitIndex = initialQuickSaleDefaultUnitIndex;
 
   // Jooton / garments mein sirf do unit (carton > pair): teesri sab se choti unit nahi hoti. Purane item par lagi ho to dikhegi.
-  final showTertiary = !Business.hasSizes || (initialTertiary != 'None' && initialTertiary.trim().isNotEmpty);
+  final showTertiary = !(Business.hasSizes || Business.current == Business.cloth) || (initialTertiary != 'None' && initialTertiary.trim().isNotEmpty);
   final primaryCtrl = TextEditingController(text: initialPrimary);
   final secondaryCtrl = TextEditingController(text: initialSecondary == 'None' ? '' : initialSecondary);
   final secondaryQtyCtrl =

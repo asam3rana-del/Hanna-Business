@@ -99,6 +99,12 @@ void main() {
     await t.tap(find.byTooltip('Pick category'));
     await wait(t);
     expect(find.byWidgetPredicate((w) => w is PopupMenuItem<String>).evaluate().length, greaterThan(8));
+    await t.tap(find.byWidgetPredicate((w) => w is PopupMenuItem<String>).last);
+    await wait(t);
+    await t.tap(find.textContaining('Add more units'));
+    await wait(t);
+    expect(find.textContaining('SECONDARY UNIT'), findsOneWidget);
+    expect(find.textContaining('TERTIARY UNIT'), findsNothing); // sab se choti unit nahi hoti
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 10));
   });

@@ -22,6 +22,8 @@ import '../services/session.dart';
 import '../widgets/role_guard.dart';
 import 'cloth_article_form_screen.dart';
 import 'shoe_article_form_screen.dart';
+import 'hardware_item_form_screen.dart';
+import 'agri_item_form_screen.dart';
 
 class ProductScreen extends StatefulWidget {
   /// Items screen se edit: is barcode ka product form mein khul jata hai
@@ -707,6 +709,36 @@ class _ProductScreenState extends State<ProductScreen> {
                           onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const ClothArticleFormScreen())),
                           icon: const Icon(Icons.palette_outlined),
                           label: Text(Loc.t('Add design with colors', 'رنگوں کے ساتھ ڈیزائن شامل کریں'),
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    // Naya maal: company / size wala poora form (har size ka apna rate, stock aur barcode).
+                    if (Business.isHardware && widget.editBarcode == null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              foregroundColor: ThemeManager.palette.teal,
+                              side: BorderSide(color: ThemeManager.palette.teal, width: 1.4)),
+                          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HardwareItemFormScreen())),
+                          icon: const Icon(Icons.straighten),
+                          label: Text(Loc.t('Add with company & sizes', 'کمپنی اور سائز کے ساتھ شامل کریں'),
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    // Naya maal: company / size wala poora form (har size ka apna rate, stock aur barcode).
+                    if (Business.isAgri && widget.editBarcode == null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              foregroundColor: ThemeManager.palette.teal,
+                              side: BorderSide(color: ThemeManager.palette.teal, width: 1.4)),
+                          onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const AgriItemFormScreen())),
+                          icon: const Icon(Icons.straighten),
+                          label: Text(Loc.t('Add with company & sizes', 'کمپنی اور سائز کے ساتھ شامل کریں'),
                               style: const TextStyle(fontWeight: FontWeight.w800)),
                         ),
                       ),

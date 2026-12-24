@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../db/hardware_repository.dart';
+import '../db/purchase_repository.dart';
 import '../models/hardware.dart';
+import '../models/product.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
@@ -11,7 +13,18 @@ import '../widgets/hw_ui.dart';
 /// rate (cost / parchoon / thok / thekedar) aur opening stock. Paint ho to shade bhi (har shade x size ek item).
 /// [existing] diya ho to sirf naye size judte hain.
 class HardwareItemFormScreen extends StatefulWidget {
-  const HardwareItemFormScreen({super.key, this.existing, this.initialGroup = HwGroup.hardware});
+  const HardwareItemFormScreen(
+      {super.key, this.existing, this.initialGroup = HwGroup.hardware, this.forPurchase = false, this.initialName = '', this.initialCost = 0, this.initialSale = 0});
+
+  static Future<List<PurchaseLine>?> openForPurchase(BuildContext context, {String name = '', double cost = 0, double sale = 0}) =>
+      Navigator.of(context).push<List<PurchaseLine>>(MaterialPageRoute(
+          builder: (_) => HardwareItemFormScreen(forPurchase: true, initialName: name, initialCost: cost, initialSale: sale)));
+
+  /// Purchase ke beech se: "Stock now" ki jagah khareedi hui miqdaar; wapas [PurchaseLine] ki list (stock bill save par barhta hai).
+  /// Khali list = "Saada item" dabaya.
+  final bool forPurchase;
+  final String initialName;
+  final double initialCost, initialSale;
 
   final HwItem? existing;
   final String initialGroup;
@@ -44,6 +57,7 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
   String _pack = '';
   bool _saving = false;
   List<String> _companies = const [];
+  List<HwVariant> _all = const []; // pehle se bane items: un ke size / shade chips mein
 
   HwItem? get _ex => widget.existing;
 
@@ -65,6 +79,15 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
     } else {
       _unit = _usualUnit(_group);
     }
+    if (widget.forPurchase) {
+      _item.text = widget.initialName;
+      final r = _row(hwSizeKey('', ''));
+      if (widget.initialCost > 0) r.cost.text = fmtQty(widget.initialCost);
+      if (widget.initialSale > 0) r.retail.text = fmtQty(widget.initialSale);
+    }
+    HardwareRepository.instance.variants().then((l) {
+      if (mounted) setState(() => _all = l);
+    }).catchError((_) {});
     HardwareRepository.instance.companies().then((c) {
       if (mounted) setState(() => _companies = c);
     }).catchError((_) {});
@@ -107,6 +130,76 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
         _packQty.text = q > 0 ? fmtQty(q) : '';
       });
 
+  /// Tayyar size + is shobe mein dukaan ke pehle se istemal hue + abhi likhe hue.
+  List<String> _sizeChips(List<String> presets) => _merge(presets, [for (final v in _all) if (v.group == _group) v.size], _sizes.text);
+  List<String> get _shadeChips => _merge(const [], [for (final v in _all) if (v.group == _group) v.shade], _shades.text);
+
+  List<String> _merge(List<String> presets, List<String> used, String typed) {
+    final out = [...presets];
+    for (final s in [...used, ...parseHwList(typed)]) {
+      if (s.isNotEmpty && out.length < 60 && !out.any((x) => x.toLowerCase() == s.toLowerCase())) out.add(s);
+    }
+    return out;
+  }
+
+  Future<void> _addNew(TextEditingController c, String title, String hint) async {
+    final text = await showDialog<String>(context: context, builder: (_) => _NewNameDialog(title: title, hint: hint));
+    if (text == null || !mounted) return;
+    setState(() {
+      final list = parseHwList([c.text, text].where((x) => x.trim().isNotEmpty).join(', '));
+      if (c == _sizes) list.sort(compareHwSizes);
+      c.text = list.join(', ');
+    });
+  }
+
+  Widget _newChip(AppPalette p, String label, VoidCallback onTap) => ActionChip(
+        avatar: Icon(Icons.add, size: 18, color: p.teal),
+        label: Text(label),
+        visualDensity: VisualDensity.compact,
+        backgroundColor: p.cardWhite,
+        side: BorderSide(color: p.teal),
+        labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.teal),
+        onPressed: onTap,
+      );
+
+  void _toggleShade(String s) => setState(() {
+        final list = parseHwList(_shades.text);
+        final i = list.indexWhere((x) => x.toLowerCase() == s.toLowerCase());
+        i >= 0 ? list.removeAt(i) : list.add(s);
+        _shades.text = list.join(', ');
+      });
+
+  /// Khareede hue size -> bill ki lines. Rate primary unit par (PurchaseLine ka qaida); 0 = na badlo.
+  Future<List<PurchaseLine>> _purchaseLines(List<HwSizeDraft> bought) async {
+    final key = hwItemKey(_item.text.trim(), _company.text.trim());
+    final want = {for (final d in bought) d.key: d};
+    final lines = <PurchaseLine>[];
+    for (final v in await HardwareRepository.instance.variants()) {
+      final d = v.itemKey == key ? want[v.sizeKey] : null;
+      if (d == null) continue;
+      final pr = v.product;
+      if (!pr.unitLadder().any((t) => t.unit.trim().toLowerCase() == _unit.toLowerCase())) {
+        throw StateError('"${pr.name}" pehle se ${v.unit} mein hai — isi unit mein likhein');
+      }
+      double rate(double typed, double now) {
+        final n = pr.toPrimaryUnitRate(typed, _unit);
+        return typed > 0 && (n - now).abs() > 0.01 ? n : 0;
+      }
+      lines.add(PurchaseLine(
+        itemName: pr.name,
+        barcode: pr.barcode,
+        qty: d.opening,
+        unit: _unit,
+        rate: d.cost,
+        amount: d.opening * d.cost,
+        retailRate: rate(d.retail, pr.salePrice),
+        wholesaleRate: rate(d.wholesale, pr.wholesalePrice),
+        shopkeeperRate: rate(d.contractor, pr.shopkeeperPrice),
+      ));
+    }
+    return lines;
+  }
+
   void _toggleSize(String s) => setState(() {
         final list = parseHwList(_sizes.text);
         final i = list.indexWhere((x) => x.toLowerCase() == s.toLowerCase());
@@ -134,7 +227,7 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
 
   Future<void> _save() async {
     final cells = _cells;
-    final drafts = <HwSizeDraft>[
+    final all = <HwSizeDraft>[
       for (final c in cells)
         if (!_exists(hwSizeKey(c.size, c.shade)))
           if (_row(hwSizeKey(c.size, c.shade)) case final r)
@@ -149,11 +242,17 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
               packQty: _packed ? hwNum(r.pack) : 0,
             ),
     ];
+    // Khareedari: sirf woh size jin mein miqdaar likhi (baqi khali size faltu items nahi bante).
+    final drafts = widget.forPurchase ? [for (final d in all) if (d.opening > 0) d] : all;
     String? err;
     if (!Session.isAdmin) {
       err = Loc.t('Only Admin can add items', 'صرف ایڈمن آئٹم بنا سکتا ہے');
     } else if (_item.text.trim().isEmpty) {
       err = Loc.t('Enter item name', 'آئٹم کا نام لکھیں');
+    } else if (widget.forPurchase && drafts.isEmpty) {
+      err = Loc.t('Enter quantity bought in at least one size', 'کم از کم ایک سائز میں خریدی ہوئی مقدار لکھیں');
+    } else if (widget.forPurchase && drafts.any((d) => d.cost <= 0)) {
+      err = Loc.t('Enter purchase rate', 'خریداری ریٹ لکھیں');
     } else if (drafts.isEmpty) {
       err = Loc.t('Add at least one new size', 'کم از کم ایک نیا سائز لکھیں');
     } else if (drafts.length > 150) {
@@ -186,8 +285,20 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
         pack: _packed ? _pack : '',
         packQty: _packed ? hwNum(_packQty) : 0,
         reorder: hwNum(_reorder),
-        sizes: drafts,
+        sizes: !widget.forPurchase
+            ? drafts
+            : [
+                // Stock (aur batch) bill se aata hai, opening se nahi.
+                for (final d in drafts)
+                  HwSizeDraft(
+                      size: d.size, shade: d.shade, cost: d.cost, retail: d.retail, wholesale: d.wholesale, contractor: d.contractor, packQty: d.packQty),
+              ],
       ));
+      if (widget.forPurchase) {
+        final lines = await _purchaseLines(drafts);
+        if (mounted) Navigator.of(context).pop(lines);
+        return;
+      }
       if (!mounted) return;
       hwToast(
           context,
@@ -219,7 +330,7 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
             icon: _saving
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.save_outlined),
-            label: Text(Loc.t('Save', 'محفوظ کریں')),
+            label: Text(widget.forPurchase ? Loc.t('Add to bill', 'بل میں ڈالیں') : Loc.t('Save', 'محفوظ کریں')),
           ),
         ),
       ),
@@ -227,6 +338,15 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 860),
           child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (widget.forPurchase)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).pop(const <PurchaseLine>[]),
+                  icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                  label: Text(Loc.t('Simple item (short form)', 'سادہ آئٹم (چھوٹا فارم)')),
+                ),
+              ),
             if (!editing)
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final g in HwGroup.all)
@@ -316,6 +436,17 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
                     hint: 'White 101, Off White, Sky 220'),
                 onChanged: (_) => setState(() {}),
               ),
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 2, children: [
+                _newChip(p, Loc.t('New shade', 'نیا شیڈ'), () => _addNew(_shades, Loc.t('New shade', 'نیا شیڈ'), '')),
+                for (final s in _shadeChips)
+                  FilterChip(
+                    label: Text(s, style: const TextStyle(fontSize: 12)),
+                    visualDensity: VisualDensity.compact,
+                    selected: parseHwList(_shades.text).any((x) => x.toLowerCase() == s.toLowerCase()),
+                    onSelected: (_) => _toggleShade(s),
+                  ),
+              ]),
             ],
             HwSection(Loc.t('Sizes', 'سائز')),
             TextField(
@@ -325,7 +456,8 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
             ),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 2, children: [
-              for (final s in presets)
+              _newChip(p, Loc.t('New size', 'نیا سائز'), () => _addNew(_sizes, Loc.t('New size', 'نیا سائز'), presets.take(2).join(', '))),
+              for (final s in _sizeChips(presets))
                 FilterChip(
                   label: Text(s, style: const TextStyle(fontSize: 12)),
                   visualDensity: VisualDensity.compact,
@@ -387,11 +519,11 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
     }
     final r = _row(key);
     final fields = <Widget>[
-      HwNumField(r.cost, Loc.t('Cost', 'لاگت')),
+      HwNumField(r.cost, widget.forPurchase ? Loc.t('Purchase rate *', 'خریداری ریٹ *') : Loc.t('Cost', 'لاگت')),
       HwNumField(r.retail, Loc.t('Retail *', 'پرچون *'), onChanged: (_) => setState(() {})),
       HwNumField(r.wholesale, Loc.t('Thok', 'تھوک')),
       HwNumField(r.contractor, Loc.t('Contractor', 'ٹھیکیدار')),
-      HwNumField(r.opening, Loc.t('Stock now', 'موجودہ سٹاک'), suffix: hwU(_unit), onChanged: (_) => setState(() {})),
+      HwNumField(r.opening, widget.forPurchase ? Loc.t('Quantity bought', 'خریدی ہوئی مقدار') : Loc.t('Stock now', 'موجودہ سٹاک'), suffix: hwU(_unit), onChanged: (_) => setState(() {})),
       if (_packed)
         HwNumField(r.pack, '1 ${hwU(_pack)} =', hint: _packQty.text, suffix: hwU(_unit), onChanged: (_) => setState(() {})),
     ];
@@ -411,11 +543,49 @@ class _HardwareItemFormScreenState extends State<HardwareItemFormScreen> {
           const SizedBox(height: 8),
           Text(
             '1 ${hwU(_pack)} = Rs ${fmtRs(hwNum(r.retail) * q)}'
-            '${hwNum(r.opening) >= q ? '   •   ${fmtQty((hwNum(r.opening) / q).floorToDouble())} ${hwU(_pack)} ${Loc.t('in stock', 'سٹاک میں')}' : ''}',
+            '${!widget.forPurchase && hwNum(r.opening) >= q ? '   •   ${fmtQty((hwNum(r.opening) / q).floorToDouble())} ${hwU(_pack)} ${Loc.t('in stock', 'سٹاک میں')}' : ''}',
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.teal),
           ),
         ],
       ]),
     );
   }
+}
+
+class _NewNameDialog extends StatefulWidget {
+  const _NewNameDialog({required this.title, required this.hint});
+  final String title, hint;
+  @override
+  State<_NewNameDialog> createState() => _NewNameDialogState();
+}
+
+class _NewNameDialogState extends State<_NewNameDialog> {
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _ok() => Navigator.pop(context, _name.text.trim().isEmpty ? null : _name.text);
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: TextField(
+          controller: _name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (_) => _ok(),
+          decoration: InputDecoration(
+            hintText: widget.hint,
+            helperText: Loc.t('More than one: separate with a comma', 'ایک سے زیادہ ہوں تو کاما لگائیں'),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(Loc.t('Cancel', 'منسوخ'))),
+          FilledButton(onPressed: _ok, child: Text(Loc.t('Add', 'شامل کریں'))),
+        ],
+      );
 }
