@@ -30,7 +30,7 @@ class Business {
   static const all = <String>[hardware, cloth, garments, footwear, mobile, pharmacy, agri, agency, bakery, food, milk, foodMilk];
 
   /// '' = abhi chuna nahi gaya.
-  static final ValueNotifier<String> notifier = ValueNotifier<String>('');
+  static final ValueNotifier<String> notifier = ValueNotifier<String>(AppInfo.onlyBusiness);
   static String get current => notifier.value;
   static bool get chosen => current.isNotEmpty;
 
