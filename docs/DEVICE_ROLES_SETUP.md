@@ -43,3 +43,11 @@ Role badalna ho to device hata kar dobara manzoor karein. Firebase Authenticatio
 ## Windows PC
 PC par sync Google ke REST API se hoti hai (Firebase ka C++ SDK sync ke dauran app band kar deta tha). Is se PC ki **Device ID nayi** ban jati hai: pehle se jure hue PC ko ek dafa dobara manzoor karna parega.
 Device ki ghari 1 ghante se zyada ghalat ho to sync ruk jati hai aur wajah likhi aati hai.
+
+## Agency ka salesman (2026-12-26)
+
+Pehle cashier device `app_settings` mein kuch nahi likh sakta tha, is liye salesman ke phone ka order, bill ka route / gaari, nayi dukan aur
+raste ki wasooli office tak nahi pahunchti thi. Ab `cashierRecordKey()` sirf roz ke kaam ke record kholta hai: `bt:` (order, bill, shop, trip),
+`hw:` / `ag:` (bill, quote, site, khata, use), `repair:`. Scheme, gaari ka load, salesman ki had, claim aur dukan ki settings band hi hain.
+**Firebase Console mein `firestore.device-roles.rules` dobara publish karna zaroori hai**, phir salesman ke phone par Settings > Sync History se
+atki hui entries dobara bhejein. Test: `firebase/rules-tests` (`npm test`).

@@ -628,11 +628,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           open: () => const MenuScreen()),
       ],
       // Agency mein "Sale" us ki apni screen hai (dukandar + pack); ye aam wali "Counter Sale".
+      if (!Business.isAgency || _am.contains(role)) ...[
       _Action(Business.isAgency ? 'Counter Sale' : 'Sale', Business.isAgency ? 'کاؤنٹر سیل' : 'سیل', 'Full bill with khata & units', 'پورا بل، کھاتہ اور یونٹ', Icons.shopping_cart_outlined, p.flatPurpleBg, p.flatPurpleFg,
           open: () => const SaleScreen()),
       _Action('Quick Sale', 'کوئیک سیل', 'Fast single-item sale', 'ایک آئٹم کی تیز سیل', Icons.timer_outlined, p.flatPurpleBg,
           p.flatPurpleFg,
           open: () => const SaleScreen(openQuickSale: true)),
+      ], // agency ka salesman sirf "Sale" se (us ki had wahin lagti hai)
       if (role == 'admin')
         _Action('Purchase', 'خریداری', 'Record a purchase', 'خریداری درج کریں', Icons.inventory_2_outlined, p.flatCoralBg, p.flatCoralFg,
             open: () => const RoleGuard(allowed: _admin, child: PurchaseScreen())),

@@ -505,7 +505,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       row(Icons.people_outline, 'Parties', 'پارٹیز', const PartyDashboardScreen()),
       row(Icons.list_alt, 'Items', 'آئٹمز', const ItemsScreen()),
       if (Permissions.canAnyReport()) row(Icons.trending_up, 'Reports', 'رپورٹس', const ReportsScreen()),
-      row(Icons.receipt_outlined, Business.isAgency ? 'Counter Sale' : 'Sale', Business.isAgency ? 'کاؤنٹر سیل' : 'سیل', const SaleScreen()),
+      if (!Business.isAgency || Session.isAdminOrManager)
+        row(Icons.receipt_outlined, Business.isAgency ? 'Counter Sale' : 'Sale', Business.isAgency ? 'کاؤنٹر سیل' : 'سیل', const SaleScreen()),
       if (Business.hasCounter) ...[
       row(Icons.restaurant_menu, 'Menu & Rates', 'مینو اور ریٹ', const MenuScreen()),
       row(Icons.event_note_outlined, 'Advance Orders', 'ایڈوانس آرڈرز', const BakeryOrdersScreen(), color: p.flatPinkFg),

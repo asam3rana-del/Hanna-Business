@@ -81,6 +81,7 @@ void main() {
       saleType: 'retail',
       saleDateMillis: (daysAgo == 0 ? now : DateTime(now.year, now.month, now.day - daysAgo, 12)).millisecondsSinceEpoch,
       overrideCreditLimit: true,
+      limitsChecked: true, // namoona data; agency ke cashier par aam sale band hai
     );
   }
 

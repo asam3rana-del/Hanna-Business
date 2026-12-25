@@ -29,6 +29,9 @@ import '../widgets/party_avatar.dart';
 import '../widgets/slip_share.dart';
 import '../widgets/role_guard.dart';
 import 'bill_preview_screen.dart';
+import '../db/agency_repository.dart';
+import '../services/business_type.dart';
+import 'bt_bill_screen.dart';
 import 'edit_party_dialog.dart';
 import 'party_ledger_screen.dart';
 import 'payments_screen.dart' show showPaymentDialog;
@@ -566,6 +569,13 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
   }
 
   Future<void> _addBill() async {
+    if (widget.isCustomer && Business.isAgency) {
+      final shop = (await AgencyRepository.instance.shops()).where((s) => s.customer.id == widget.partyId).firstOrNull;
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BtBillScreen(shop: shop)));
+      if (mounted) _load();
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => widget.isCustomer
             ? SaleScreen(initialCustomer: _name)

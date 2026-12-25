@@ -8,6 +8,7 @@ import '../models/product.dart';
 import '../services/session.dart';
 import '../sync/device_tag.dart';
 import '../sync/sync_queue_helper.dart';
+import '../utils/rate_mode.dart';
 import '../utils/stock_policy.dart';
 import 'ag_lots_repository.dart';
 import 'app_database.dart';
@@ -140,7 +141,7 @@ class AgencyRepository {
   static const _p = SyncQueueHelper.btKeyPrefix;
   static const _route = '${_p}route:', _shop = '${_p}shop:', _scheme = '${_p}scheme:', _order = '${_p}order:';
   static const _bill = '${_p}bill:', _load = '${_p}load:', _due = '${_p}due:', _trip = '${_p}trip:';
-  static const _chiller = '${_p}chiller:', _claim = '${_p}claim:', _man = '${_p}man:';
+  static const _chiller = '${_p}chiller:', _claim = '${_p}claim:', _man = '${_p}man:', _limits = '${_p}limits:main';
 
   static const shortCategory = 'Salesman Short';
   static const claimCategory = 'Company Claim';
@@ -387,6 +388,7 @@ class AgencyRepository {
         if (lines.isEmpty) throw ArgumentError('Kam az kam ek item likhein');
         final old = id == null ? null : await order(id);
         if (old != null && !old.open) throw StateError('Is order ka bill ban chuka hai ya ye cancel ho chuka hai');
+        await _checkPrice(await AppDatabase.instance.executor, shop, lines, discount, await itemMap(), old);
         final o = BtOrder(
           id: id ?? newId(), at: old?.at ?? _now, by: old?.by ?? me(), shop: shop.trim(), shopKey: shopKey, routeId: routeId,
           lines: lines, discount: discount, day: day == 0 ? dayStart() : day, note: note.trim(),
@@ -490,13 +492,17 @@ class AgencyRepository {
     return AppDatabase.instance.atomic((txn) async {
       final o = orderId.isEmpty ? null : await order(orderId);
       if (orderId.isNotEmpty && (o == null || !o.open)) throw StateError('Is order ka bill pehle ban chuka hai');
+      if (overrideCreditLimit && !Session.isAdminOrManager) throw StateError('Is dukan ki udhaar limit se upar sirf Admin / Manager de sakta hai');
       var by = me();
+      BtLoad? van;
       if (loadId.isNotEmpty) {
         final l = await load(loadId);
         if (l == null || l.closed || l.deleted) throw StateError('Is gaari ka hisaab band ho chuka hai — doosri gaari chunein');
         by = l.salesman;
+        van = l;
       }
       final map = await itemMap(); // cost aaj ki
+      await _checkBill(txn, shop: shop, lines: lines, free: free, discount: discount, paid: paid, map: map, need: need, van: van, order: o);
       final invoice = await SaleRepository.instance.saveSale(
         lines: saleLines(lines, free, map),
         customerName: shop.trim(),
@@ -507,6 +513,7 @@ class AgencyRepository {
         paymentMethod: method,
         overrideCreditLimit: overrideCreditLimit,
         dueDateMillis: dueDateMillis ?? 0,
+        limitsChecked: true,
       );
       var key = shopKey;
       if (key.isEmpty && shop.trim().isNotEmpty) {
@@ -785,6 +792,94 @@ class AgencyRepository {
             description: ['Gaari: ${l.salesman}', if (note.trim().isNotEmpty) note.trim()].join(' | '), amount: amount, method: 'cash', now: _now);
         await _tripPut(BtTrip(id: newId(), loadId: loadId, kind: BtTrip.expense, ref: expenseCashReference(id), at: _now, by: me(), label: category.trim()));
       });
+
+  // ------------------------------------------------------------------ salesman ki had
+
+  Future<BtLimits> limits() async => await _one(_limits, BtLimits.decode) ?? const BtLimits();
+
+  Future<void> saveLimits(BtLimits l) async {
+    if (!Session.isAdmin) throw StateError('Salesman ki had sirf Admin badal sakta hai');
+    if (!l.discountPct.isFinite || l.discountPct < 0 || l.discountPct > 100) throw ArgumentError('Discount 0 se 100 ke beech likhein');
+    if (!l.maxDue.isFinite || l.maxDue < 0) throw ArgumentError('Udhaar ki had theek likhein');
+    await _put(_limits, l.encode());
+  }
+
+  /// Is gaari par bill bana sakta hai: apni gaari, ya aise salesman ki jis ka apna login nahi. Malik / manager: har gaari.
+  Future<bool> mayUseLoad(BtLoad l) async =>
+      Session.isAdminOrManager ||
+      same(l.salesman, me()) ||
+      !(await _users()).any((u) => u.active && (same(u.displayName, l.salesman) || same(u.username, l.salesman)));
+
+  /// Rate aur discount. [ok] = pehle se manzoor (order ka) rate / discount: utna chalega.
+  Future<BtLimits?> _checkPrice(DatabaseExecutor txn, String shop, List<BtLine> lines, double discount, Map<String, BtItem> map, BtOrder? ok) async {
+    if (Session.isAdminOrManager) return null;
+    final lim = await limits();
+    final c = await txn.query('customers', columns: ['rateType'], where: 'LOWER(name) = ?', whereArgs: [shop.trim().toLowerCase()], limit: 1);
+    final mode = rateModeFromString(c.isEmpty ? null : c.first['rateType'] as String?);
+    final given = {for (final l in ok?.lines ?? const <BtLine>[]) l.code: l.rate};
+    var sub = 0.0;
+    for (final l in lines) {
+      final i = map[l.code];
+      if (i == null) throw StateError('"${l.name}" ab list mein nahi hai');
+      sub += l.qty / i.perPack * l.rate;
+      final g = given[l.code];
+      if (g != null && l.rate >= g - 0.01) continue;
+      if (!lim.rate && l.rate < basePriceFor(i.product, mode) - 0.01) throw StateError('"${i.product.name}": rate kam karne ki ijazat nahi. Malik se poochein.');
+      if (lim.rate && l.rate < i.product.cost - 0.01) throw StateError('"${i.product.name}": rate laagat se kam hai');
+    }
+    final most = sub * lim.discountPct / 100;
+    if (discount > 0 && discount > (ok != null && ok.discount > most ? ok.discount : most) + 0.5) {
+      throw StateError(lim.discountPct <= 0 ? 'Discount ki ijazat nahi. Malik se poochein.' : 'Discount ${btQtyPct(lim.discountPct)}% se zyada nahi (Rs ${most.floor()} tak)');
+    }
+    return lim;
+  }
+
+  static String btQtyPct(double v) => v == v.roundToDouble() ? '${v.toInt()}' : '$v';
+
+  /// Salesman ka bill: rate, discount, muft maal, gaari ka maal aur udhaar ki had.
+  Future<void> _checkBill(DatabaseExecutor txn, {required String shop, required List<BtLine> lines, required List<BtFree> free, required double discount,
+      required double paid, required Map<String, BtItem> map, required Map<String, double> need, BtLoad? van, BtOrder? order}) async {
+    final lim = await _checkPrice(txn, shop, lines, discount, map, order);
+    if (lim == null) return;
+    final cart = <String, double>{};
+    var sub = 0.0;
+    for (final l in lines) {
+      cart[l.code] = (cart[l.code] ?? 0) + l.qty;
+      sub += l.qty / map[l.code]!.perPack * l.rate;
+    }
+    final right = {for (final f in btFreeFor(cart, map, await schemes(), DateTime.now())) f.item.code: f.qty};
+    final got = <String, double>{};
+    for (final f in free) {
+      got[f.item.code] = (got[f.item.code] ?? 0) + f.qty;
+    }
+    for (final e in got.entries) {
+      if (e.value > (right[e.key] ?? 0) + 1e-6) throw StateError('"${map[e.key]?.product.name ?? e.key}": scheme se zyada muft maal nahi de sakte');
+    }
+    if (van != null) {
+      if (!await mayUseLoad(van)) throw StateError('Ye ${van.salesman} ki gaari hai. Apni gaari chunein.');
+      if (!lim.overVan) {
+        final v = await view(van);
+        for (final e in need.entries) {
+          final i = map[e.key], left = v.left(e.key);
+          if (i != null && e.value > left + 1e-6) {
+            throw StateError('"${i.product.name}": gaari par sirf ${btQty(left < 0 ? 0 : left, i.perPack)} hai');
+          }
+        }
+      }
+    }
+    final due = (sub - discount).roundToDouble() - paid;
+    if (due > 0.5 && lim.maxDue > 0) {
+      final r = await txn.query('customers', where: 'LOWER(name) = ?', whereArgs: [shop.trim().toLowerCase()], limit: 1);
+      final c = r.isEmpty ? null : Customer.fromMap(r.first);
+      final old = c?.id == null
+          ? 0.0
+          : partyClosing(opening: c!.openingBalance, running: await PartyRepository.instance.liveCustomerBalanceIn(txn, c.id!), stuck: c.stuckBalance);
+      // Dukan ki apni limit ho to wo SaleRepository dekhta hai.
+      if ((c?.creditLimit ?? 0) <= 0 && old + due > lim.maxDue + 0.5) {
+        throw StateError('Is dukan ka udhaar Rs ${(old + due).round()} ho jayega, had Rs ${lim.maxDue.round()} hai. Payment lein ya malik se poochein.');
+      }
+    }
+  }
 
   // ------------------------------------------------------------------ salesman ki list
 

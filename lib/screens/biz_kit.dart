@@ -36,6 +36,7 @@ import 'bt_bill_screen.dart';
 import 'bt_collect_screen.dart';
 import 'bt_day_screen.dart';
 import 'bt_items_screen.dart';
+import 'bt_limits_screen.dart';
 import 'bt_loads_screen.dart';
 import 'bt_office_screens.dart';
 import 'bt_orders_screen.dart';
@@ -137,6 +138,9 @@ List<BizLink> bizLinks() {
         if (am)
           BizLink('bt_claims', 'Company Claims', 'کمپنی کلیم', 'Scheme, leak, expiry', 'سکیم، لیک، ایکسپائری', Icons.assignment_return_outlined,
               BizTone.amber, () => const BtClaimsScreen()),
+        if (Session.isAdmin)
+          BizLink('bt_limits', 'Salesman Limits', 'سیلز مین کی حد', 'Rate, discount, udhaar', 'ریٹ، رعایت، ادھار', Icons.admin_panel_settings_outlined,
+              BizTone.blue, () => const BtLimitsScreen()),
         if (am)
           BizLink('bt_day', 'Daily Report', 'روزانہ رپورٹ', 'The whole day at a glance', 'پورے دن کا کام ایک نظر میں', Icons.today_outlined,
               BizTone.purple, () => const BtDayScreen(), report: true),

@@ -595,3 +595,31 @@ class BtMan {
     return BtMan(id: _s(m['id']), name: _s(m['name']), phone: _s(m['phone']), deleted: m['del'] == true);
   }
 }
+
+// ------------------------------------------------------------------ salesman ki had
+
+/// Salesman (cashier login) kya kar sakta hai. Malik / manager par koi had nahi. `bt:limits:main`, sab devices par sync.
+class BtLimits {
+  const BtLimits({this.rate = false, this.discountPct = 0, this.maxDue = 20000, this.overVan = false});
+
+  /// Rate kam kar sakta hai (phir bhi laagat se kam nahi).
+  final bool rate;
+
+  /// Bill par ziada se ziada discount (%).
+  final double discountPct;
+
+  /// Ek dukan ka kul baqaya itna tak (0 = koi had nahi). Dukan ki apni limit likhi ho to wahi chalti hai.
+  final double maxDue;
+
+  /// Gaari par likhe maal se zyada bech sakta hai.
+  final bool overVan;
+
+  String encode() => jsonEncode({'rate': rate, 'disc': discountPct, 'due': maxDue, 'over': overVan});
+  static BtLimits? decode(String raw) {
+    final m = _map(raw);
+    if (m == null) return null;
+    final due = m['due'];
+    return BtLimits(rate: m['rate'] == true, discountPct: _d(m['disc']).clamp(0, 100).toDouble(),
+        maxDue: due is num && due.isFinite && due >= 0 ? due.toDouble() : 20000, overVan: m['over'] == true);
+  }
+}

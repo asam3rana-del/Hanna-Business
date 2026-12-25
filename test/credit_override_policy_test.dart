@@ -54,6 +54,7 @@ void main() {
         saleType: 'retail',
         saleDateMillis: now,
         overrideCreditLimit: override,
+        limitsChecked: true, // agency ke salesman ki had alag test mein (agency_limits_test)
       );
 
   test('default (OFF): cashier can still Save Anyway - behaviour unchanged', () async {

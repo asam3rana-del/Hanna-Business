@@ -89,6 +89,24 @@ test('cashier creates sale / payment / customer / stock movement but not supplie
   await assertFails(setDoc(doc(db, 'sales/new3'), { total: 5 }));                        // no branchId
 });
 
+test('cashier app_settings: roz ke kaam ke record haan; settings, scheme, load, had, salesman nahi', async () => {
+  const db = as('u-cash');
+  const rec = (key, more = {}) => ({ branchId: 'b1', key, value: '{}', updatedAt: 5, ...more });
+  for (const k of ['bt:order:o1', 'bt:bill:INV-1', 'bt:shop:c1', 'bt:trip:t1', 'hw:bill:1', 'hw:quote:1', 'ag:bill:1', 'ag:use:1', 'repair:d-1']) {
+    await assertSucceeds(getDoc(doc(db, `app_settings/${k}`)));       // push pehle parhta hai
+    await assertSucceeds(setDoc(doc(db, `app_settings/${k}`), rec(k)));
+    await assertSucceeds(updateDoc(doc(db, `app_settings/${k}`), { value: '{"a":1}', updatedAt: 9 }));
+    await assertFails(updateDoc(doc(db, `app_settings/${k}`), { key: 'bt:limits:main' }));
+    await assertFails(updateDoc(doc(db, `app_settings/${k}`), { _deleted: true }));
+  }
+  for (const k of ['bt:limits:main', 'bt:scheme:1', 'bt:load:1', 'bt:man:1', 'bt:due:1', 'bt:claim:1', 'bt:route:1', 'bt:chiller:1', 'hw:mpay:1',
+    'shop_name', 'payment_info', 'x bt:order:1', 'bt:order:'])
+    await assertFails(setDoc(doc(db, `app_settings/${k}`), rec(k)));
+  await assertFails(setDoc(doc(db, 'app_settings/bt:order:o9'), rec('bt:order:o9', { branchId: 'b2' })));
+  await assertFails(setDoc(doc(db, 'app_settings/bt:order:o8'), { branchId: 'b1', value: '{}' }));
+  for (const u of ['u-mgr', 'u-admin']) await assertSucceeds(setDoc(doc(as(u), 'app_settings/bt:load:9'), rec('bt:load:9')));
+});
+
 test('cashier new customer: default (0) financial fields ok, setting credit limit / opening / stuck fails', async () => {
   const db = as('u-cash');
   // Normal app cashier create (fields = 0, ya absent) chalni chahiye.

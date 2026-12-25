@@ -8,6 +8,7 @@ import '../models/misc_entities.dart';
 import '../models/product.dart';
 import '../models/party.dart' show Customer;
 import '../models/sale.dart';
+import '../services/business_type.dart';
 import '../services/credit_override_policy.dart';
 import '../services/session.dart';
 import '../utils/split_payment.dart';
@@ -439,7 +440,10 @@ class SaleRepository {
     int? dueDateMillis,
     // Isi transaction mein aur kuch likhna ho (ghar ke doodh ki delivery row): fail ho to bill bhi nahi banta.
     Future<void> Function(Transaction txn, String invoice)? alsoInTransaction,
+    // Agency: salesman ki had (AgencyRepository.saveBill) dekhi ja chuki.
+    bool limitsChecked = false,
   }) async {
+    if (!limitsChecked) _salesmanUsesAgencySale();
     final isEdit = editInvoice != null;
     if (isEdit) _requireAdmin();
 
@@ -1292,6 +1296,11 @@ class SaleRepository {
     }
   }
 
+  /// Agency ka salesman aam Counter / Quick Sale se rate aur udhaar ki had se bach na sake.
+  static void _salesmanUsesAgencySale() {
+    if (Business.isAgency && !Session.isAdminOrManager) throw ArgumentError('Salesman sale "Sale" wale button se karein');
+  }
+
   // ---------------------------------------------------------------- Quick Sale
 
   /// Mirrors `saveQuickSale()` (RoomSaleRepository): single item, retail,
@@ -1307,6 +1316,7 @@ class SaleRepository {
     required String customerName,
     bool overrideCreditLimit = false,
   }) async {
+    _salesmanUsesAgencySale();
     if (!qty.isFinite || qty <= 0.0) throw ArgumentError('Qty finite aur 0 se zyada honi chahiye');
     if (!price.isFinite || price < 0.0) throw ArgumentError('Rate finite aur negative nahi ho sakta');
 

@@ -7,6 +7,8 @@ installer `HannaBusiness-Setup-<version>.exe` (apna AppId). Series ki baqi apps 
 ## Agency: Sale, Collection, Daily Report, Ledger
 - **Sale** (`bt_bill_screen.dart`): dukandar ka naam likhein; naya ho to sale ke saath hi dukan ban jati hai. Order sirf **Orders** tile se.
 - **Salesman**: gaari load ya route ke form mein **+ Add Salesman** (naam, phone); X se list se hat jata hai (purana hisaab rehta hai). Malik / manager khud list mein nahi aate, un ki apni sale report mein "Office".
+- **Payment**: Full paid / Some paid, some left / All udhaar. "Some" mein mili hui raqam likhein, baqi khate mein.
+- **Salesman ki had** (`bt_limits_screen.dart`, sirf admin; `bt:limits:main` sync): udhaar fi dukan (Rs 20,000), discount (0%), rate kam karna (band), gaari ke maal se zyada (band). Jaanch `AgencyRepository.saveBill` / `saveOrder` mein, cashier login par; Counter / Quick Sale us ke liye band.
 - **Collection** (`bt_collect_screen.dart`): Late / Aaj / Aane wali / Bina tareekh. Due date bill se; "naya din" = `due_followups` ka wada. Thori wasooli par baqi ki tareekh khud aage (`PaymentRepository._renewDueDates`).
 - **Daily Report** (`bt_day_screen.dart`, sirf admin / manager; bachat sirf admin): `AgencyRepository.day()`, raqam cash book ki asal rows se.
 - **Ledger** (`party_ledger_screen.dart`): Party Details se, har line ke baad ka baqaya, muddat aur PDF.

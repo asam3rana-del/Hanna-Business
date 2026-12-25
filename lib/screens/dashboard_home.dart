@@ -436,7 +436,7 @@ extension _DashboardHome on _DashboardScreenState {
   /// (naam, chhoti tafseel, icon, tap, der tak dabana).
   static (String, String, IconData, Widget Function(), Widget Function()) get _hero => Business.isAgency
       ? (Loc.t('Sale', 'سیل'), Loc.t('Long press: counter sale', 'دیر تک دبائیں: کاؤنٹر سیل'), Icons.shopping_cart_outlined,
-          () => const BtBillScreen(), () => const SaleScreen())
+          () => const BtBillScreen(), () => Session.isAdminOrManager ? const SaleScreen() : const BtBillScreen())
       : Business.hasCounter
           ? (Loc.t('Counter', 'کاؤنٹر'), Loc.t('Long press: full bill', 'دیر تک دبائیں: پورا بل'), Icons.touch_app_outlined,
               () => const CounterScreen(), () => const SaleScreen())

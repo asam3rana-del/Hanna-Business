@@ -6,6 +6,7 @@ import '../db/user_repository.dart';
 import '../models/agency.dart';
 import '../models/product.dart' show ProductSearch;
 import '../services/credit_override_policy.dart';
+import '../services/session.dart';
 import '../services/credit_risk.dart';
 import '../theme/theme_manager.dart';
 import '../utils/bill_doc.dart';
@@ -51,6 +52,9 @@ class _BtBillScreenState extends State<BtBillScreen> {
   final Map<String, double> _cart = {}, _rates = {};
   String _query = '';
   List<BtShopRow> _shops = const [];
+
+  /// Salesman ki had; null = malik / manager (koi had nahi).
+  BtLimits? _limits;
   final _name = TextEditingController(), _phone = TextEditingController();
   final _nameFocus = FocusNode();
   String _typedName = '';
@@ -110,6 +114,7 @@ class _BtBillScreenState extends State<BtBillScreen> {
       final vans = await _repo.onVans();
       final o = widget.order;
       var shop = widget.shop;
+      _limits = Session.isAdminOrManager ? null : await _repo.limits();
       final all = await _repo.shops();
       if (shop == null && o != null) {
         shop = all.where((s) => s.key == o.shopKey).firstOrNull ?? all.where((s) => AgencyRepository.same(s.name, o.shop)).firstOrNull;
@@ -178,6 +183,7 @@ class _BtBillScreenState extends State<BtBillScreen> {
   void _setQty(BtItem i, double q) => setState(() => q > 0 ? _cart[i.code] = q : _cart.remove(i.code));
 
   Future<void> _editRate(BtItem i) async {
+    if (_limits case final l? when !l.rate) return agToast(context, Loc.t('Only the owner can change the rate', 'ریٹ صرف مالک بدل سکتا ہے'));
     final c = TextEditingController(text: btNum(_rate(i)));
     await btForm(
       context,
@@ -249,18 +255,20 @@ class _BtBillScreenState extends State<BtBillScreen> {
     final over = [for (final e in need.entries) if (e.value > _have(_map[e.key]!) + 1e-6) _map[e.key]!];
     if (over.isNotEmpty) {
       final where = _loadId.isNotEmpty ? Loc.t('on the van', 'گاڑی پر') : Loc.t('in godown', 'گودام میں');
-      final ok = await agConfirm(
-          context,
-          Loc.t('Not enough stock $where', '$where اتنا مال نہیں'),
-          [for (final i in over) '${i.product.name}: ${btText(_have(i), i)}'].join('\n'),
-          Loc.t('Sell anyway', 'پھر بھی سیل کریں'));
+      final text = [for (final i in over) '${i.product.name}: ${btText(_have(i), i)}'].join('\n');
+      if (_loadId.isNotEmpty && _limits != null && !_limits!.overVan) return agToast(context, '${Loc.t('Not enough stock $where', '$where اتنا مال نہیں')}\n$text');
+      final ok = await agConfirm(context, Loc.t('Not enough stock $where', '$where اتنا مال نہیں'), text, Loc.t('Sell anyway', 'پھر بھی سیل کریں'));
       if (!ok || !mounted) return;
     }
     final pay = await showModalBottomSheet<_Pay>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _PaySheet(subtotal: _subtotal, shop: _shop, discount: widget.order?.discount ?? 0),
+      builder: (_) => _PaySheet(
+          subtotal: _subtotal,
+          shop: _shop,
+          discount: widget.order?.discount ?? 0,
+          maxDiscount: _limits == null ? null : _subtotal * _limits!.discountPct / 100),
     );
     if (pay == null || !mounted) return;
     final due = pay.total - pay.paid;
@@ -344,7 +352,7 @@ class _BtBillScreenState extends State<BtBillScreen> {
         Navigator.of(context).pop(true);
       }
     } on SaleCreditLimitException catch (e) {
-      final may = await CreditOverridePolicy.currentUserMayOverride();
+      final may = Session.isAdminOrManager;
       if (!mounted) return;
       setState(() => _busy = false);
       final text = Loc.t('Limit ${slipMoney(e.creditLimit)}, balance will be ${slipMoney(e.projectedBalance)}.',
@@ -554,8 +562,11 @@ class _Pay {
 }
 
 class _PaySheet extends StatefulWidget {
-  const _PaySheet({required this.subtotal, required this.shop, this.discount = 0});
+  const _PaySheet({required this.subtotal, required this.shop, this.discount = 0, this.maxDiscount});
   final double subtotal, discount;
+
+  /// null = koi had nahi (malik / manager).
+  final double? maxDiscount;
   final BtShopRow? shop;
 
   @override
@@ -566,6 +577,9 @@ class _PaySheetState extends State<_PaySheet> {
   late final _disc = TextEditingController(text: widget.discount > 0 ? btNum(widget.discount) : '');
   final _paid = TextEditingController();
   String _method = 'Cash';
+
+  /// "Kuch payment, kuch baqi" chuna: raqam ka khana khula.
+  bool _some = false;
 
   BillTotals get _t => DiscountCalculator.compute(widget.subtotal, agNum(_disc), agNum(_paid));
 
@@ -585,12 +599,46 @@ class _PaySheetState extends State<_PaySheet> {
     Navigator.pop(context, _Pay(t.discount, t.total, paid > t.total ? t.total : paid, _method));
   }
 
+  Widget _choice(AppPalette p, IconData icon, String title, String sub, Color color, VoidCallback onTap, {bool on = false}) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: on ? color.withValues(alpha: 0.12) : p.cardWhite,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: color, width: on ? 2 : 1.2)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [
+                Icon(icon, color: color, size: 26),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textDark)),
+                    Text(sub, style: TextStyle(fontSize: 12.5, color: p.textMuted)),
+                  ]),
+                ),
+                Icon(on ? Icons.expand_less : Icons.chevron_right, color: p.textMuted),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final p = ThemeManager.palette;
     final t = _t;
-    final due = t.total - agNum(_paid);
+    final paid = agNum(_paid), due = t.total - paid;
     final old = widget.shop?.due ?? 0;
+    final most = widget.maxDiscount;
+    Widget line(String k, double v, Color c, {bool big = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            Expanded(child: Text(k, style: TextStyle(fontSize: big ? 15.5 : 14, fontWeight: FontWeight.w700, color: p.textDark))),
+            Text(slipMoney(v), style: TextStyle(fontSize: big ? 18 : 15, fontWeight: FontWeight.w900, color: c)),
+          ]),
+        );
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(18, 0, 18, 16 + MediaQuery.of(context).viewInsets.bottom),
@@ -599,27 +647,34 @@ class _PaySheetState extends State<_PaySheet> {
           if (old.abs() > 0.5)
             Text('${Loc.t('Old balance', 'پرانا بقایا')}: ${slipMoney(old)}', textAlign: TextAlign.center, style: TextStyle(color: old > 0 ? p.red : p.teal, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
-          AgNumField(_disc, Loc.t('Discount (Rs)', 'رعایت (روپے)'), onChanged: (_) => setState(() {})),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: () => _done(t.total), child: Text(Loc.t('Full paid', 'پوری رقم ملی')))),
-            const SizedBox(width: 10),
-            Expanded(
-                child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: p.red, side: BorderSide(color: p.red)),
-                    onPressed: () => _done(0),
-                    child: Text(Loc.t('All udhaar', 'سارا ادھار')))),
-          ]),
-          const SizedBox(height: 14),
+          if (most == null || most >= 1 || widget.discount > 0) ...[
+            AgNumField(_disc, most == null ? Loc.t('Discount (Rs)', 'رعایت (روپے)') : Loc.t('Discount (up to Rs ${most.floor()})', 'رعایت (${most.floor()} روپے تک)'),
+                onChanged: (_) => setState(() {})),
+            const SizedBox(height: 10),
+          ],
           btChoice(Loc.t('Paid by', 'رقم کیسے ملی'), [('Cash', Loc.t('Cash', 'نقد')), ('Bank', Loc.t('Bank / JazzCash', 'بینک / جیز کیش'))], _method, (v) => setState(() => _method = v)),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: AgNumField(_paid, Loc.t('Some paid (Rs)', 'کچھ رقم ملی (روپے)'), onChanged: (_) => setState(() {}))),
-            const SizedBox(width: 10),
-            FilledButton.tonal(onPressed: agNum(_paid) > 0 ? () => _done(agNum(_paid)) : null, child: Text(Loc.t('Save', 'محفوظ'))),
-          ]),
-          if (agNum(_paid) > 0 && due > 0)
-            Padding(padding: const EdgeInsets.only(top: 6), child: Text('${Loc.t('Udhaar', 'ادھار')}: ${slipMoney(due)}', style: TextStyle(color: p.red, fontWeight: FontWeight.w800))),
+          const SizedBox(height: 14),
+          _choice(p, Icons.check_circle_outline, Loc.t('Full paid', 'پوری رقم ملی'), Loc.t('Nothing left', 'کچھ باقی نہیں'), p.teal, () => _done(t.total)),
+          _choice(p, Icons.pie_chart_outline, Loc.t('Some paid, some left', 'کچھ رقم ملی، کچھ باقی'), Loc.t('Write what he paid, the rest goes on udhaar', 'جتنی ملی لکھیں، باقی ادھار'),
+              p.flatAmberFg, () => setState(() => _some = !_some), on: _some),
+          if (_some)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                AgNumField(_paid, Loc.t('Paid now (Rs)', 'ابھی کتنی رقم ملی (روپے)'), autofocus: true, onChanged: (_) => setState(() {})),
+                const SizedBox(height: 8),
+                line(Loc.t('Bill', 'بل'), t.total, p.textDark),
+                line(Loc.t('Paid now', 'ابھی ملی'), paid, p.flatTealFg),
+                line(Loc.t('Left (udhaar)', 'باقی (ادھار)'), due > 0 ? due : 0, p.red, big: true),
+                if (old.abs() > 0.5) line(Loc.t('With old balance', 'پرانے بقایا سمیت'), old + (due > 0 ? due : 0), p.textDark),
+                const SizedBox(height: 8),
+                FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                    onPressed: paid > 0 ? () => _done(paid) : null,
+                    child: Text(Loc.t('Save Sale', 'سیل محفوظ کریں'))),
+              ]),
+            ),
+          _choice(p, Icons.schedule, Loc.t('All udhaar', 'سارا ادھار'), Loc.t('Nothing paid now', 'ابھی کوئی رقم نہیں ملی'), p.red, () => _done(0)),
         ]),
       ),
     );

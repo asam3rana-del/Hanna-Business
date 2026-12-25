@@ -80,8 +80,17 @@ service cloud.firestore {
           && request.resource.data.get('openingBalance', 0) == 0
           && request.resource.data.get('stuckBalance', 0) == 0;
     }
+    // app_settings mein dukan ki settings bhi hain aur roz ke kaam ke record bhi (key = "bt:order:..." waghera).
+    // Cashier / salesman sirf apne kaam ke record likhe: agency (order, bill ka route-gaari, dukan, wasooli), hardware /
+    // agri (bill, quotation, site, khata), repairing. Settings, rate scheme, gaari ka load, salesman ki had, claim: nahi.
+    function cashierRecordKey() {
+      return request.resource.data.get('key', '') is string
+          && request.resource.data.get('key', '').matches(
+               'bt:(order|bill|shop|trip):.+|(hw|ag):(bill|quote|site|khata|use):.+|repair:.+');
+    }
     function cashierMayCreate(collection) {
       return notTombstone() && (
+        (collection == 'app_settings' && cashierRecordKey()) ||
         (collection == 'customers' && cashierCustomerFieldsSafe())
         || collection in ['sales', 'payments', 'expenses', 'cash_transactions',
                           'cash_register', 'returns', 'stock_movements', 'shell_customers',
@@ -89,6 +98,7 @@ service cloud.firestore {
     }
     function cashierMayUpdate(collection) {
       return notTombstone() && (
+        (collection == 'app_settings' && cashierRecordKey() && !changedKeys().hasAny(['key'])) ||
         (collection == 'products'
           && changedKeys().hasOnly(['stock', 'updatedAt', 'branchId', 'appliedOps', 'serverId', 'pushedAt']))
         || (collection == 'customers'

@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import '../db/party_dashboard_repository.dart';
 import '../models/product.dart';
 import '../services/session.dart';
+import '../services/business_type.dart';
+import 'bt_bill_screen.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
 import '../widgets/party_quick_add_menu.dart';
@@ -334,7 +336,7 @@ class _PartyDashboardScreenState extends State<PartyDashboardScreen> {
       subtitle: Loc.t('Choose an action', 'ایک عمل منتخب کریں'),
       items: [
         PartyMenuItem(Icons.receipt_long, _red, Loc.t('Add Sale', 'سیل شامل کریں'),
-            Loc.t('Create a new sale invoice', 'نیا سیل انوائس بنائیں'), () => _push(const SaleScreen())),
+            Loc.t('Create a new sale invoice', 'نیا سیل انوائس بنائیں'), () => _push(Business.isAgency ? const BtBillScreen() : const SaleScreen())),
         if (Session.isAdmin)
           PartyMenuItem(Icons.shopping_cart_outlined, _blue, Loc.t('Add Purchase', 'خریداری شامل کریں'),
               Loc.t('Create a new purchase bill', 'نیا خریداری بل بنائیں'),
@@ -1002,7 +1004,7 @@ class _PartyDashboardScreenState extends State<PartyDashboardScreen> {
           ),
         ),
         const SizedBox(width: 10),
-        pill(Loc.t('Add Sale', 'سیل شامل کریں'), _red, () => _push(const SaleScreen())),
+        pill(Loc.t('Add Sale', 'سیل شامل کریں'), _red, () => _push(Business.isAgency ? const BtBillScreen() : const SaleScreen())),
       ]),
     );
   }

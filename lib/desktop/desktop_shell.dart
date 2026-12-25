@@ -119,8 +119,10 @@ List<ShellNavItem> shellNavItems() {
     // Agency: roz ka kaam (Sale, Orders, Routes, Collection, Daily Report...) sab se upar.
     if (Business.isAgency)
       for (final l in bizLinks()) ShellNavItem(l.id, l.en, l.ur, l.icon, l.open),
+    if (!Business.isAgency || Session.isAdminOrManager) ...[
     ShellNavItem('sale', Business.isAgency ? 'Counter Sale' : 'Sale', Business.isAgency ? 'کاؤنٹر سیل' : 'سیل', Icons.shopping_cart_outlined, () => const SaleScreen()),
     ShellNavItem('quick_sale', 'Quick Sale', 'کوئیک سیل', Icons.timer_outlined, () => const SaleScreen(openQuickSale: true)),
+    ],
     if (role == 'admin')
       ShellNavItem('purchase', 'Purchase', 'خریداری', Icons.inventory_2_outlined,
           () => const RoleGuard(allowed: {'admin'}, child: PurchaseScreen())),
