@@ -16,9 +16,10 @@ import '../utils/rate_mode.dart';
 import '../utils/slip_pdf_data.dart' show slipDate, slipMoney;
 import '../widgets/ag_ui.dart';
 import '../widgets/bt_ui.dart';
+import '../widgets/contact_pick_button.dart';
 import 'bill_preview_screen.dart';
 
-/// Dukaan par khare khare bill ya order: pack ke + / - button, scheme khud, ek hi screen.
+/// Sale (ya Orders se order): dukandar ka naam, pack ke + / - button, scheme khud, ek hi screen.
 class BtBillScreen extends StatefulWidget {
   const BtBillScreen({super.key, this.shop, this.routeId = '', this.order, this.loadId, this.orderFirst = false});
   final BtShopRow? shop;
@@ -28,7 +29,7 @@ class BtBillScreen extends StatefulWidget {
   final BtOrder? order;
   final String? loadId;
 
-  /// Bara button "Order" ho (booking), warna "Bill".
+  /// true = order likhna (Orders wali tile), warna sale.
   final bool orderFirst;
 
   @override
@@ -49,10 +50,55 @@ class _BtBillScreenState extends State<BtBillScreen> {
   String _loadId = '', _routeId = '', _size = '';
   final Map<String, double> _cart = {}, _rates = {};
   String _query = '';
+  List<BtShopRow> _shops = const [];
+  final _name = TextEditingController(), _phone = TextEditingController();
+  final _nameFocus = FocusNode();
+  String _typedName = '';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _nameFocus.dispose();
+    super.dispose();
+  }
+
+  /// Likha hua naam kisi purani dukan ka ho to wahi dukan (khata, rate, route) lag jati hai.
+  void _onName() {
+    if (!mounted || _name.text == _typedName) return;
+    _typedName = _name.text;
+    setState(() {
+      _shop = _shops.where((s) => AgencyRepository.same(s.name, _name.text)).firstOrNull;
+      if (_shop case final s? when s.shop.routeId.isNotEmpty) _routeId = s.shop.routeId;
+    });
+  }
+
+  void _setShop(BtShopRow s) => setState(() {
+        _shop = s;
+        if (!_shops.any((x) => x.key == s.key)) _shops = [..._shops, s];
+        _typedName = s.name;
+        _name.text = s.name;
+        if (s.shop.routeId.isNotEmpty) _routeId = s.shop.routeId;
+      });
+
+  void _askName(String why) {
+    agToast(context, why);
+    _nameFocus.requestFocus();
+  }
+
+  /// Naya naam likha ho to dukan abhi bana do. Naam khali = naqad gahak (null).
+  Future<BtShopRow?> _shopNow() async {
+    final n = _name.text.trim();
+    if (_shop != null || n.isEmpty) return _shop;
+    final s = await _repo.addShop(name: n, phone: _phone.text.trim(), routeId: _routeId);
+    if (mounted) _setShop(s);
+    return s;
+  }
 
   @override
   void initState() {
     super.initState();
+    _name.addListener(_onName);
     _init();
   }
 
@@ -64,8 +110,8 @@ class _BtBillScreenState extends State<BtBillScreen> {
       final vans = await _repo.onVans();
       final o = widget.order;
       var shop = widget.shop;
+      final all = await _repo.shops();
       if (shop == null && o != null) {
-        final all = await _repo.shops();
         shop = all.where((s) => s.key == o.shopKey).firstOrNull ?? all.where((s) => AgencyRepository.same(s.name, o.shop)).firstOrNull;
       }
       // Gaari: jo batayi gayi > meri apni > (salesman login na ho aur ek hi gaari is route par ho) wahi.
@@ -78,7 +124,10 @@ class _BtBillScreenState extends State<BtBillScreen> {
       _schemes = schemes;
       _loads = loads;
       _onVans = vans;
+      _shops = all;
       _shop = shop;
+      _typedName = shop?.name ?? o?.shop ?? '';
+      _name.text = _typedName;
       _routeId = route;
       if (o != null) {
         for (final l in o.lines) {
@@ -145,23 +194,20 @@ class _BtBillScreenState extends State<BtBillScreen> {
   Future<void> _chooseShop() async {
     final s = await btPickShop(context, routeId: _routeId);
     if (s == null || !mounted) return;
-    setState(() {
-      _shop = s;
-      if (s.shop.routeId.isNotEmpty) _routeId = s.shop.routeId;
-    });
+    _setShop(s);
   }
 
   // ---------------------------------------------------------------- save
 
   Future<void> _saveOrder() async {
     if (_busy) return;
-    if (_shop == null) return _chooseShop();
+    if (_shop == null && _name.text.trim().isEmpty) return _askName(Loc.t('Write the shopkeeper name', 'دکاندار کا نام لکھیں'));
     if (_cart.isEmpty) return agToast(context, Loc.t('Add items first', 'پہلے آئٹم لکھیں'));
     var day = widget.order?.day ?? AgencyRepository.dayStart(DateTime.now().add(const Duration(days: 1)));
     final note = TextEditingController(text: widget.order?.note ?? '');
     final ok = await btForm(
       context,
-      title: _shop!.name,
+      title: _name.text.trim(),
       fields: (ctx, setD) => [
         Text('${Loc.t('Order total', 'آرڈر کی رقم')}: ${slipMoney(_subtotal)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         OutlinedButton.icon(
@@ -180,8 +226,10 @@ class _BtBillScreenState extends State<BtBillScreen> {
         ),
         TextField(controller: note, decoration: agDec(Loc.t('Note (optional)', 'نوٹ (اختیاری)'))),
       ],
-      save: () => _repo.saveOrder(
-          id: widget.order?.id, shop: _shop!.name, shopKey: _shop!.key, routeId: _routeId, lines: _lines, day: day, note: note.text),
+      save: () async {
+        final s = (await _shopNow())!;
+        await _repo.saveOrder(id: widget.order?.id, shop: s.name, shopKey: s.key, routeId: _routeId, lines: _lines, day: day, note: note.text);
+      },
       ok: Loc.t('Save order', 'آرڈر محفوظ کریں'),
     );
     if (ok && mounted) {
@@ -205,7 +253,7 @@ class _BtBillScreenState extends State<BtBillScreen> {
           context,
           Loc.t('Not enough stock $where', '$where اتنا مال نہیں'),
           [for (final i in over) '${i.product.name}: ${btText(_have(i), i)}'].join('\n'),
-          Loc.t('Bill anyway', 'پھر بھی بل بنائیں'));
+          Loc.t('Sell anyway', 'پھر بھی سیل کریں'));
       if (!ok || !mounted) return;
     }
     final pay = await showModalBottomSheet<_Pay>(
@@ -216,11 +264,10 @@ class _BtBillScreenState extends State<BtBillScreen> {
     );
     if (pay == null || !mounted) return;
     final due = pay.total - pay.paid;
-    if (due > 0.009 && _shop == null) {
-      agToast(context, Loc.t('Choose the shop for udhaar', 'ادھار کے لیے دکان چنیں'));
-      return _chooseShop();
+    if (due > 0.009 && _shop == null && _name.text.trim().isEmpty) {
+      return _askName(Loc.t('Write the shopkeeper name for udhaar', 'ادھار کے لیے دکاندار کا نام لکھیں'));
     }
-    if (due > 0.009 && !await _riskOk()) return;
+    if (due > 0.009 && _shop != null && !await _riskOk()) return;
     if (mounted) await _save(pay);
   }
 
@@ -246,8 +293,8 @@ class _BtBillScreenState extends State<BtBillScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     final lines = _lines, free = _free;
-    final shop = _shop;
     try {
+      final shop = await _shopNow();
       final c = shop?.customer;
       final due = pay.total - pay.paid;
       final days = effectiveDueDays(customerDays: c?.dueDays ?? 0, shopDays: parseShopDueDays(await UserRepository.instance.getSetting(kDueDaysSetting)));
@@ -290,6 +337,7 @@ class _BtBillScreenState extends State<BtBillScreen> {
         _cart.clear();
         _rates.clear();
         _shop = null;
+        _phone.clear();
         setState(() => _ready = false);
         await _init();
       } else {
@@ -320,10 +368,10 @@ class _BtBillScreenState extends State<BtBillScreen> {
   Widget build(BuildContext context) {
     final p = ThemeManager.palette;
     final title = widget.order != null
-        ? Loc.t('Order Bill', 'آرڈر کا بل')
+        ? Loc.t('Deliver Order', 'آرڈر کا مال دیں')
         : widget.orderFirst
             ? Loc.t('New Order', 'نیا آرڈر')
-            : Loc.t('New Bill', 'نیا بل');
+            : Loc.t('Sale', 'سیل');
     if (_error != null || !_ready) {
       return Scaffold(
           backgroundColor: p.bg,
@@ -345,7 +393,7 @@ class _BtBillScreenState extends State<BtBillScreen> {
       onPopInvokedWithResult: (did, _) async {
         if (did) return;
         final nav = Navigator.of(context);
-        if (await agConfirm(context, Loc.t('Leave this bill?', 'بل چھوڑ دیں؟'), Loc.t('Items written here will be lost.', 'یہاں لکھے آئٹم ختم ہو جائیں گے۔'),
+        if (await agConfirm(context, Loc.t('Leave this?', 'چھوڑ دیں؟'), Loc.t('Items written here will be lost.', 'یہاں لکھے آئٹم ختم ہو جائیں گے۔'),
             Loc.t('Leave', 'چھوڑ دیں'), danger: true)) {
           nav.pop();
         }
@@ -370,22 +418,56 @@ class _BtBillScreenState extends State<BtBillScreen> {
     );
   }
 
+  /// Dukandar ka naam: likhte hi purani dukanein samne; naya ho to sale ke saath khud khate mein.
   Widget _header(AppPalette p) {
     final s = _shop;
+    final n = _name.text.trim();
+    final q = n.toLowerCase();
+    final hints = s != null || n.isEmpty
+        ? const <BtShopRow>[]
+        : ([for (final x in _shops) if ('${x.name} ${x.shop.area} ${x.customer.phone}'.toLowerCase().contains(q)) x]
+              ..sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1).compareTo(b.name.toLowerCase().startsWith(q) ? 0 : 1)))
+            .take(4)
+            .toList();
     return AgCard(
-      onTap: _chooseShop,
       border: s == null ? p.teal : null,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.storefront_outlined, color: p.teal),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(s?.name ?? Loc.t('Choose shop (or cash customer)', 'دکان چنیں (یا نقد گاہک)'),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textDark)),
+        TextField(
+          controller: _name,
+          focusNode: _nameFocus,
+          textCapitalization: TextCapitalization.words,
+          decoration: agDec(Loc.t('Shopkeeper name', 'دکاندار کا نام'), icon: Icons.storefront_outlined).copyWith(
+            suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (n.isEmpty) ContactPickButton(phone: _phone, name: _name),
+              IconButton(tooltip: Loc.t('All shops', 'سب دکانیں'), icon: const Icon(Icons.list_alt), onPressed: _chooseShop),
+            ]),
           ),
-          if (s != null && s.due.abs() > 0.5)
-            Text(slipMoney(s.due), style: TextStyle(fontWeight: FontWeight.w900, color: s.due > 0 ? p.red : p.teal)),
-        ]),
+        ),
+        for (final x in hints)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: Text(x.name, style: TextStyle(fontWeight: FontWeight.w700, color: p.textDark)),
+            subtitle: x.shop.area.isEmpty ? null : Text(x.shop.area),
+            trailing: x.due.abs() > 0.5 ? Text(slipMoney(x.due), style: TextStyle(fontWeight: FontWeight.w800, color: x.due > 0 ? p.red : p.teal)) : null,
+            onTap: () => _setShop(x),
+          ),
+        if (s != null && s.due.abs() > 0.5)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('${Loc.t('Old balance', 'پرانا بقایا')}: ${slipMoney(s.due)}', style: TextStyle(fontWeight: FontWeight.w800, color: s.due > 0 ? p.red : p.teal)),
+          ),
+        if (s == null && n.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(Loc.t('New shop: it will be added with this entry', 'نئی دکان: اس اندراج کے ساتھ خود شامل ہو جائے گی'),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.teal)),
+          ),
+          TextField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: agDec(Loc.t('Phone (optional)', 'فون (اختیاری)')).copyWith(suffixIcon: ContactPickButton(phone: _phone))),
+        ],
         if (_loads.isNotEmpty) ...[
           const SizedBox(height: 10),
           btChoice<String>(
@@ -427,15 +509,19 @@ class _BtBillScreenState extends State<BtBillScreen> {
   Widget _bottom(AppPalette p, List<BtFree> free) {
     final packs = _cart.entries.fold(0.0, (a, e) => a + e.value / _map[e.key]!.perPack);
     final freeBottles = free.fold(0.0, (a, f) => a + f.qty);
-    final order = OutlinedButton.icon(onPressed: _busy ? null : _saveOrder, icon: const Icon(Icons.event_note_outlined, size: 18), label: Text(Loc.t('Order', 'آرڈر')));
-    final bill = FilledButton.icon(onPressed: _busy ? null : _bill, icon: const Icon(Icons.receipt_long, size: 18), label: Text(Loc.t('Make Bill', 'بل بنائیں')));
-    final main = widget.orderFirst
-        ? [
-            Expanded(child: OutlinedButton(onPressed: _busy ? null : _bill, child: Text(Loc.t('Bill', 'بل')))),
-            const SizedBox(width: 10),
-            Expanded(flex: 2, child: FilledButton.icon(onPressed: _busy ? null : _saveOrder, icon: const Icon(Icons.event_note_outlined, size: 18), label: Text(Loc.t('Save Order', 'آرڈر محفوظ')))),
-          ]
-        : [Expanded(child: order), const SizedBox(width: 10), Expanded(flex: 2, child: bill)];
+    // Sale aur order alag kaam: har screen par ek hi bara button. (Order ka maal dete waqt order badla bhi ja sakta hai.)
+    final main = [
+      if (widget.order != null) ...[
+        Expanded(child: OutlinedButton(onPressed: _busy ? null : _saveOrder, child: Text(Loc.t('Change order', 'آرڈر بدلیں'), textAlign: TextAlign.center))),
+        const SizedBox(width: 10),
+      ],
+      Expanded(
+        flex: 2,
+        child: widget.orderFirst
+            ? FilledButton.icon(onPressed: _busy ? null : _saveOrder, icon: const Icon(Icons.event_note_outlined, size: 18), label: Text(Loc.t('Save Order', 'آرڈر محفوظ')))
+            : FilledButton.icon(onPressed: _busy ? null : _bill, icon: const Icon(Icons.shopping_cart_checkout, size: 18), label: Text(Loc.t('Save Sale', 'سیل محفوظ کریں'))),
+      ),
+    ];
     return Material(
       color: p.cardWhite,
       elevation: 8,

@@ -138,7 +138,6 @@ class _BtLoadFormScreenState extends State<BtLoadFormScreen> {
   late String _route = widget.edit?.routeId ?? widget.routeId;
   List<BtItem>? _items;
   List<BtRoute> _routes = const [];
-  List<String> _men = const [];
   Map<String, double> _free = const {};
   bool _busy = false;
 
@@ -155,7 +154,6 @@ class _BtLoadFormScreenState extends State<BtLoadFormScreen> {
       final vans = await repo.onVans(except: widget.edit?.id);
       final gone = widget.edit == null ? const <String, double>{} : (await repo.view(widget.edit!)).sold;
       _routes = await repo.routes();
-      _men = await btSalesmen();
       _free = {for (final i in items) i.code: i.product.stock - (vans[i.code] ?? 0) + (gone[i.code] ?? 0)};
       final r = _routes.where((r) => r.id == _route).firstOrNull;
       if (_man.text.isEmpty && r != null) _man.text = r.salesman;
@@ -206,7 +204,7 @@ class _BtLoadFormScreenState extends State<BtLoadFormScreen> {
           ? const Center(child: CircularProgressIndicator())
           : btBody([
               if (widget.edit == null)
-                BtNameField(_man, Loc.t('Salesman *', 'سیلز مین *'), _men, onPick: () => setState(() {}))
+                BtSalesmanField(_man, Loc.t('Salesman *', 'سیلز مین *'))
               else
                 Text(widget.edit!.salesman, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.textDark)),
               const SizedBox(height: 10),
@@ -313,7 +311,7 @@ class BtLoadScreen extends StatelessWidget {
                       child: Row(children: [
                         Expanded(child: OutlinedButton(onPressed: () => _spend(context, l, reload), child: FittedBox(child: Text(Loc.t('Expense', 'خرچہ'))))),
                         const SizedBox(width: 8),
-                        Expanded(child: OutlinedButton(onPressed: () => go(BtBillScreen(loadId: l.id, routeId: l.routeId)), child: FittedBox(child: Text(Loc.t('New Bill', 'نیا بل'))))),
+                        Expanded(child: OutlinedButton(onPressed: () => go(BtBillScreen(loadId: l.id, routeId: l.routeId)), child: FittedBox(child: Text(Loc.t('New Sale', 'نئی سیل'))))),
                         if (office) ...[
                           const SizedBox(width: 8),
                           Expanded(flex: 2, child: FilledButton(onPressed: () => go(BtCloseScreen(view: v)), child: FittedBox(child: Text(Loc.t('Evening Settlement', 'شام کا حساب'))))),

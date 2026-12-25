@@ -79,9 +79,9 @@ void main() {
     expect(find.text('Order taken today'), findsOneWidget);
 
     // Bill, saara udhaar.
-    await tap(find.text('Bill'));
+    await tap(find.text('Sale'));
     await tap(find.byIcon(Icons.add_circle));
-    await tap(find.text('Make Bill'));
+    await tap(find.text('Save Sale'));
     await tap(find.text('All udhaar'));
     expect(find.byType(BillPreviewScreen), findsOneWidget);
     expect(find.textContaining('Salesman: Bilal'), findsWidgets);

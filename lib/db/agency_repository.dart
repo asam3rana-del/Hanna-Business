@@ -1,6 +1,8 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models/agency.dart';
+import '../models/misc_entities.dart';
+import '../models/due_followup.dart';
 import '../models/party.dart';
 import '../models/product.dart';
 import '../services/session.dart';
@@ -10,6 +12,8 @@ import '../utils/stock_policy.dart';
 import 'ag_lots_repository.dart';
 import 'app_database.dart';
 import 'cash_repository.dart';
+import 'due_followup_repository.dart';
+import 'due_reminders_repository.dart';
 import 'expense_repository.dart';
 import 'money_categories.dart';
 import 'party_repository.dart';
@@ -58,6 +62,75 @@ class BtReport {
   final List<BtTally> bySalesman, byRoute, byItem, bySize;
 }
 
+/// Collection ka khana (qist wale software jaisa).
+enum BtWhen { late, today, coming, noDate }
+
+/// Ek dukan se kab kitna lena hai. [promise] = dukandar ka diya hua naya din (us din tak late mein nahi ginti).
+class BtCollect {
+  BtCollect(this.shop, this.amount, {this.lateDays = 0, this.nextDate = 0, this.promise = 0, this.broken = false});
+  final BtShopRow shop;
+  final Map<BtWhen, double> amount;
+
+  /// Sab se purana late bill kitne din late.
+  final int lateDays;
+
+  /// Aane wali sab se qareeb tareekh.
+  final int nextDate;
+  final int promise;
+
+  /// Pichla wada guzar gaya, paisa nahi aaya.
+  final bool broken;
+  double of(BtWhen w) => amount[w] ?? 0;
+  double get now => of(BtWhen.late) + of(BtWhen.today);
+}
+
+/// Daily Report: ek dukan ka us din ka lena dena. [cash] = usi waqt mila, [got] = khate ki wasooli.
+class BtDayShop {
+  BtDayShop(this.name);
+  final String name;
+  double sale = 0, cash = 0, got = 0;
+  int bills = 0;
+  double get credit => sale - cash > 0.009 ? sale - cash : 0;
+}
+
+/// Ek din ka poora kaam (malik ke liye).
+class BtDayReport {
+  const BtDayReport({required this.report, required this.shops, required this.walkIn, required this.bills, required this.cashIn, required this.cashOut,
+      required this.bankIn, required this.bankOut, required this.saleGot, required this.khataGot, required this.otherIn, required this.expenses,
+      required this.company, required this.returned, required this.otherOut, required this.bought, required this.vans, required this.booked,
+      required this.pending, required this.late, required this.low});
+  final BtReport report;
+
+  /// Zyada sale wali pehle. [walkIn] = bina naam ki naqad sale.
+  final List<BtDayShop> shops;
+  final BtDayShop walkIn;
+  final int bills;
+
+  /// Us din cash book mein asal aana jana.
+  final double cashIn, cashOut, bankIn, bankOut;
+
+  /// Aane ke hisse: sale ke waqt, khate ki wasooli, baqi.
+  final double saleGot, khataGot, otherIn;
+
+  /// Jane ke hisse: kharcha (category wise), company ko, wapsi, baqi.
+  final Map<String, double> expenses;
+  final double company, returned, otherOut;
+
+  /// Company se us din kitne ka maal aaya.
+  final double bought;
+  final List<BtLoadView> vans;
+  final int booked, pending, late;
+  final List<BtItem> low;
+
+  Iterable<BtDayShop> get _all => [...shops, walkIn];
+  double get sale => _all.fold(0.0, (a, s) => a + s.sale);
+  double get credit => _all.fold(0.0, (a, s) => a + s.credit);
+  double get spent => expenses.values.fold(0.0, (a, x) => a + x);
+  int get shopCount => shops.where((s) => s.bills > 0).length;
+  double get margin => report.total.sale - report.total.cost;
+  bool get empty => bills == 0 && cashIn == 0 && cashOut == 0 && bankIn == 0 && bankOut == 0 && bought == 0 && vans.isEmpty && booked == 0;
+}
+
 /// Agency ka data layer. Bill, khata, cash aur stock wahi purane raaste (SaleRepository waghera) se jate hain;
 /// yahan sirf un ke saath route / gaari / scheme ki maloomat jurti hai — ek hi transaction mein.
 class AgencyRepository {
@@ -67,7 +140,7 @@ class AgencyRepository {
   static const _p = SyncQueueHelper.btKeyPrefix;
   static const _route = '${_p}route:', _shop = '${_p}shop:', _scheme = '${_p}scheme:', _order = '${_p}order:';
   static const _bill = '${_p}bill:', _load = '${_p}load:', _due = '${_p}due:', _trip = '${_p}trip:';
-  static const _chiller = '${_p}chiller:', _claim = '${_p}claim:';
+  static const _chiller = '${_p}chiller:', _claim = '${_p}claim:', _man = '${_p}man:';
 
   static const shortCategory = 'Salesman Short';
   static const claimCategory = 'Company Claim';
@@ -456,7 +529,7 @@ class AgencyRepository {
     final l = await linkOf(invoice);
     if (l == null) return const [];
     final r = l.routeId.isEmpty ? null : await _one('$_route${l.routeId}', BtRoute.decode);
-    return [if (r != null) 'Route: ${r.name}', if (l.by.isNotEmpty) 'Salesman: ${l.by}'];
+    return [if (r != null) 'Route: ${r.name}', if (l.by.isNotEmpty && !(await _officeNames()).contains(l.by.trim().toLowerCase())) 'Salesman: ${l.by}'];
   }
 
   Future<List<BtBillRow>> bills({int from = 0, int? to, String? loadId}) async {
@@ -713,6 +786,71 @@ class AgencyRepository {
         await _tripPut(BtTrip(id: newId(), loadId: loadId, kind: BtTrip.expense, ref: expenseCashReference(id), at: _now, by: me(), label: category.trim()));
       });
 
+  // ------------------------------------------------------------------ salesman ki list
+
+  /// Chunne ke liye naam: jo khud add kiye + staff (cashier) ke login + route / gaari par likhe naam.
+  /// Malik aur manager khud nahi aate (jab tak khud add na kiye jayen); jo hata diya wo bhi nahi.
+  Future<List<String>> salesmen() async {
+    final saved = await _all(_man, BtMan.decode);
+    final users = (await _users()).where((u) => u.active);
+    final skip = {
+      for (final m in saved) if (m.deleted) m.name.trim().toLowerCase(),
+      ...await _officeNames(saved),
+    };
+    final out = <String, String>{};
+    void add(String n) {
+      final k = n.trim().toLowerCase();
+      if (k.isNotEmpty && !skip.contains(k)) out.putIfAbsent(k, () => n.trim());
+    }
+
+    for (final m in saved) {
+      if (!m.deleted) add(m.name);
+    }
+    for (final u in users) {
+      add(u.displayName.trim().isEmpty ? u.username : u.displayName);
+    }
+    for (final r in await routes()) {
+      add(r.salesman);
+    }
+    for (final l in await loads()) {
+      add(l.salesman);
+    }
+    return out.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  Future<List<User>> _users() async =>
+      [for (final r in await (await AppDatabase.instance.executor).query('users', orderBy: 'username')) User.fromMap(r)];
+
+  /// Admin / manager ke naam jo salesman ki list mein add nahi: un ki apni sale "Office" hai.
+  Future<Set<String>> _officeNames([List<BtMan>? saved]) async {
+    final men = {for (final m in saved ?? await _all(_man, BtMan.decode)) if (!m.deleted) m.name.trim().toLowerCase()};
+    return {
+      for (final u in await _users())
+        if (u.role == 'admin' || u.role == 'manager')
+          for (final n in [u.displayName, u.username])
+            if (n.trim().isNotEmpty && !men.contains(n.trim().toLowerCase())) n.trim().toLowerCase(),
+    };
+  }
+
+  Future<void> addSalesman(String name, {String phone = ''}) => AppDatabase.instance.atomic((_) async {
+        _office();
+        final n = name.trim();
+        if (n.isEmpty) throw ArgumentError('Salesman ka naam likhein');
+        if ((await salesmen()).any((x) => same(x, n))) throw StateError('"$n" pehle se list mein hai');
+        final old = (await _all(_man, BtMan.decode)).where((m) => same(m.name, n)).firstOrNull;
+        final m = BtMan(id: old?.id ?? newId(), name: n, phone: phone.trim());
+        await _put('$_man${m.id}', m.encode());
+      });
+
+  /// List se hatao. Us ke purane bill, gaari aur baqaya waise hi rehte hain; gaari bahar ho to pehle hisaab.
+  Future<void> removeSalesman(String name) => AppDatabase.instance.atomic((_) async {
+        _office();
+        if (await openLoadOf(name) != null) throw StateError('$name ki gaari bahar hai — pehle us ka hisaab band karein');
+        final old = (await _all(_man, BtMan.decode)).where((m) => same(m.name, name)).firstOrNull;
+        final m = BtMan(id: old?.id ?? newId(), name: name.trim(), phone: old?.phone ?? '', deleted: true);
+        await _put('$_man${m.id}', m.encode());
+      });
+
   // ------------------------------------------------------------------ salesman ka khata
 
   Future<List<BtDue>> dues() async =>
@@ -808,10 +946,159 @@ class AgencyRepository {
 
   // ------------------------------------------------------------------ report
 
+  /// Kis dukan se kab lena hai. Bill ki due date se; dukandar ne naya din diya ho to wo poora baqaya us din par.
+  Future<List<BtCollect>> collection({DateTime? now}) async {
+    final n = now ?? DateTime.now(), today = dayStart(n), tomorrow = DateTime(n.year, n.month, n.day + 1).millisecondsSinceEpoch;
+    final byShop = <int, List<DueBill>>{};
+    for (final b in await DueRemindersRepository.instance.dueSales()) {
+      if (b.isSale && !b.isAdvance && b.partyId != null) (byShop[b.partyId!] ??= []).add(b);
+    }
+    final notes = await DueFollowUpRepository.instance.allByParty();
+    final out = <BtCollect>[];
+    for (final s in await shops()) {
+      final bills = byShop[s.customer.id];
+      if (bills == null) continue;
+      final party = groupDueByParty(bills).first;
+      final st = followUpState(entriesForCurrentDebt(notes[s.customer.id] ?? const [], party.debtSince), nowMillis: n.millisecondsSinceEpoch);
+      final promise = st.onPromise ? st.promise!.promiseDate : 0;
+      final m = <BtWhen, double>{};
+      var first = 0, next = promise > today ? promise : 0;
+      for (final b in bills) {
+        var w = b.dueDate <= 0 ? BtWhen.noDate : b.dueDate < today ? BtWhen.late : b.dueDate < tomorrow ? BtWhen.today : BtWhen.coming;
+        if (promise > 0 && w != BtWhen.coming) w = promise < tomorrow ? BtWhen.today : BtWhen.coming;
+        m[w] = (m[w] ?? 0) + b.due;
+        if (w == BtWhen.late && (first == 0 || b.dueDate < first)) first = b.dueDate;
+        if (w == BtWhen.coming && b.dueDate >= tomorrow && (next == 0 || b.dueDate < next)) next = b.dueDate;
+      }
+      out.add(BtCollect(s, m, lateDays: first == 0 ? 0 : ((today - dayStart(DateTime.fromMillisecondsSinceEpoch(first))) / 86400000).round(),
+          nextDate: next, promise: promise, broken: st.promiseBroken));
+    }
+    return out;
+  }
+
+  /// Dukandar ne kaha "is din dunga".
+  Future<void> promise(BtShopRow s, DateTime day, {double amount = 0, String note = ''}) async {
+    if (dayStart(day) < dayStart()) throw ArgumentError('Aaj ya aage ka din chunein');
+    await DueFollowUpRepository.instance.add(partyId: s.customer.id!, partyName: s.name, method: FollowUpMethod.visit,
+        outcome: FollowUpOutcome.promised, amount: amount, promiseDate: dayStart(day), note: note);
+  }
+
+  /// Aaj khate mein kitni wasooli aayi (nayi sale ke sath mila paisa is mein nahi).
+  Future<double> collectedToday() async {
+    final db = await AppDatabase.instance.executor;
+    final r = await db.rawQuery(
+        "SELECT SUM(amount) AS t FROM cash_transactions WHERE type = 'IN' AND createdAt >= ? AND reference != '' "
+        "AND reference IN (SELECT reference FROM payments WHERE partyType = 'customer') AND reference NOT IN (SELECT invoice FROM sales)",
+        [dayStart()]);
+    return _n(r.first['t']);
+  }
+
+  /// Malik ki Daily Report. Raqam cash book ki asal rows se, is liye wasooli usi din mein ginti hai jis din paisa aaya.
+  Future<BtDayReport> day(DateTime d) async {
+    _office();
+    final from = dayStart(d), to = DateTime(d.year, d.month, d.day + 1).millisecondsSinceEpoch;
+    final db = await AppDatabase.instance.executor;
+    final shops = <String, BtDayShop>{}, walkIn = BtDayShop('');
+    BtDayShop of(Object? id, Object? name) => id == null ? walkIn : shops['$id'] ??= BtDayShop('${name ?? ''}');
+
+    // Bill ke apne cash rows (kisi bhi din ke), wapsi nikal kar = bechte waqt kitna mila.
+    final own = {
+      for (final r in await db.rawQuery(
+          "SELECT s.invoice AS inv, SUM(CASE WHEN c.type = 'IN' THEN c.amount ELSE -c.amount END) AS t FROM sales s "
+          "JOIN cash_transactions c ON c.reference = s.invoice OR c.reference = 'return:' || s.invoice "
+          "WHERE s.createdAt >= ? AND s.createdAt < ? AND s.status != 'returned' GROUP BY s.invoice",
+          [from, to]))
+        '${r['inv']}': _n(r['t']),
+    };
+    var bills = 0;
+    for (final r in await db.rawQuery(
+        "SELECT s.invoice, s.customerId, s.total, c.name FROM sales s LEFT JOIN customers c ON c.id = s.customerId "
+        "WHERE s.createdAt >= ? AND s.createdAt < ? AND s.status != 'returned'",
+        [from, to])) {
+      bills++;
+      final x = of(r['customerId'], r['name']), t = _n(r['total']);
+      x.bills++;
+      x.sale += t;
+      x.cash += (own['${r['invoice']}'] ?? 0.0).clamp(0.0, t);
+    }
+
+    final spentRefs = <String, String>{};
+    for (final r in await db.query('expenses', columns: ['id', 'serverId', 'category'])) {
+      final id = (r['id'] as num).toInt();
+      spentRefs[expenseCashReference(id, serverId: r['serverId'] as String?)] = '${r['category']}';
+      spentRefs.putIfAbsent(legacyExpenseCashReference(id), () => '${r['category']}');
+    }
+    final pays = {
+      for (final r in await db.rawQuery(
+          'SELECT p.reference, p.partyType, p.partyId, c.name FROM payments p LEFT JOIN customers c ON c.id = p.partyId '
+          'WHERE p.reference IN (SELECT reference FROM cash_transactions WHERE createdAt >= ? AND createdAt < ?)',
+          [from, to]))
+        '${r['reference']}': r,
+    };
+    var cashIn = 0.0, cashOut = 0.0, bankIn = 0.0, bankOut = 0.0, saleGot = 0.0, khataGot = 0.0, otherIn = 0.0, company = 0.0, returned = 0.0, otherOut = 0.0;
+    final expenses = <String, double>{};
+    for (final r in await db.rawQuery(
+        'SELECT t.type, t.method, t.amount, t.reference AS ref, s.invoice AS inv, b.billNo AS bill FROM cash_transactions t '
+        "LEFT JOIN sales s ON s.invoice = t.reference AND t.reference != '' LEFT JOIN purchases b ON b.billNo = t.reference AND t.reference != '' "
+        'WHERE t.createdAt >= ? AND t.createdAt < ?',
+        [from, to])) {
+      final a = _n(r['amount']), ref = '${r['ref'] ?? ''}', isIn = r['type'] == 'IN', cash = '${r['method']}'.toLowerCase() == 'cash';
+      final pay = pays[ref];
+      if (isIn) {
+        cash ? cashIn += a : bankIn += a;
+        if (r['inv'] != null) {
+          saleGot += a;
+        } else if (pay?['partyType'] == 'customer') {
+          khataGot += a;
+          of(pay!['partyId'], pay['name']).got += a;
+        } else {
+          otherIn += a;
+        }
+      } else {
+        cash ? cashOut += a : bankOut += a;
+        if (spentRefs[ref] case final c?) {
+          expenses[c] = (expenses[c] ?? 0) + a;
+        } else if (r['bill'] != null || pay?['partyType'] == 'supplier') {
+          company += a;
+        } else if (ref.startsWith('return:')) {
+          returned += a;
+        } else {
+          otherOut += a;
+        }
+      }
+    }
+    final bought = await db.rawQuery(
+        "SELECT SUM(total) AS t FROM purchases WHERE createdAt >= ? AND createdAt < ? AND status != 'returned'", [from, to]);
+
+    final today = from == dayStart();
+    final all = await orders(openOnly: false);
+    final open = [for (final o in all) if (o.open) o];
+    return BtDayReport(
+      report: await report(from, to),
+      shops: shops.values.toList()..sort((a, b) => b.sale != a.sale ? b.sale.compareTo(a.sale) : b.got.compareTo(a.got)),
+      walkIn: walkIn,
+      bills: bills,
+      cashIn: cashIn, cashOut: cashOut, bankIn: bankIn, bankOut: bankOut,
+      saleGot: saleGot, khataGot: khataGot, otherIn: otherIn,
+      expenses: Map.fromEntries(expenses.entries.toList()..sort((a, b) => b.value.compareTo(a.value))),
+      company: company, returned: returned, otherOut: otherOut,
+      bought: _n(bought.first['t']),
+      vans: [
+        for (final l in await loads())
+          if ((l.at >= from && l.at < to) || (today && !l.closed)) await view(l),
+      ],
+      booked: all.where((o) => !o.cancelled && o.at >= from && o.at < to).length,
+      pending: today ? open.length : 0,
+      late: today ? open.where((o) => o.day < from).length : 0,
+      low: today ? ([for (final i in await items()) if (i.product.stock <= i.product.reorderLevel) i]..sort((a, b) => (a.product.stock / a.perPack).compareTo(b.product.stock / b.perPack))) : const [],
+    );
+  }
+
   Future<BtReport> report(int from, int to) async {
     final map = await itemMap();
     final links = {for (final b in await bills(from: from, to: to)) b.invoice: b};
     final names = {for (final r in await routes(withDeleted: true)) r.id: r.name};
+    final office = await _officeNames();
     final total = BtTally('');
     final man = <String, BtTally>{}, route = <String, BtTally>{}, item = <String, BtTally>{}, size = <String, BtTally>{};
     BtTally of(Map<String, BtTally> m, String k) => m[k.trim().toLowerCase()] ??= BtTally(k.trim());
@@ -838,7 +1125,7 @@ class AgencyRepository {
       final link = links[inv]?.link;
       for (final x in [
         total,
-        of(man, link == null || link.by.isEmpty ? 'Counter' : link.by),
+        of(man, link == null || link.by.isEmpty ? 'Counter' : (link.loadId.isEmpty && office.contains(link.by.trim().toLowerCase()) ? 'Office' : link.by)),
         of(route, link == null || link.routeId.isEmpty ? 'Counter' : (names[link.routeId] ?? 'Counter')),
         of(item, i.product.name),
         of(size, i.size),

@@ -216,7 +216,7 @@ class _BtItemFormScreenState extends State<BtItemFormScreen> {
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
               onPressed: _busy ? null : _save,
               icon: const Icon(Icons.save_outlined),
-              label: Text(Loc.t('Make $n items', '$n آئٹم بنائیں'))),
+              label: Text(Loc.t(n == 1 ? 'Make 1 item' : 'Make $n items', '$n آئٹم بنائیں'))),
         ),
       ),
       body: btBody([
@@ -272,13 +272,13 @@ class _BtItemFormScreenState extends State<BtItemFormScreen> {
               Row(children: [
                 Expanded(child: AgNumField(s.whole, Loc.t('Wholesale rate', 'ہول سیل ریٹ'))),
                 const SizedBox(width: 10),
-                Expanded(child: AgNumField(s.stock, Loc.t('Packs now (each)', 'ابھی پیک (ہر ایک)'))),
+                Expanded(child: AgNumField(s.stock, Loc.t('Packs in godown', 'گودام میں پیک'))),
               ]),
             ]),
           ),
         OutlinedButton.icon(onPressed: () => setState(() => _sizes.add(_SizeRow())), icon: const Icon(Icons.add), label: Text(Loc.t('Another size', 'اور سائز'))),
         const SizedBox(height: 8),
-        Text(Loc.t('Packing differs by company — check bottles in a pack. Every flavour gets every size.', 'پیکنگ کمپنی کے حساب سے مختلف ہوتی ہے، پیک کی بوتلیں دیکھ لیں۔ ہر فلیور میں ہر سائز بنے گا۔'),
+        Text(Loc.t('Packing differs by company — check bottles in a pack. Every flavour gets every size. Packs in godown: how many you have today, for each flavour.', 'پیکنگ کمپنی کے حساب سے مختلف ہوتی ہے، پیک کی بوتلیں دیکھ لیں۔ ہر فلیور میں ہر سائز بنے گا۔ گودام میں پیک: آج ہر فلیور کے کتنے پیک موجود ہیں۔'),
             style: TextStyle(fontSize: 12.5, color: p.textMuted)),
       ], padding: const EdgeInsets.all(12)),
     );

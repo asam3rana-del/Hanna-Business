@@ -20,6 +20,7 @@ import '../screens/company_rates_screen.dart';
 import '../screens/hardware_items_screen.dart';
 import '../screens/mistris_screen.dart';
 import '../screens/biz_kit.dart';
+import '../screens/bt_items_screen.dart';
 import '../screens/quotes_screen.dart';
 import '../screens/sites_screen.dart';
 import '../screens/hardware_stock_report_screen.dart';
@@ -115,7 +116,10 @@ List<ShellNavItem> shellNavItems() {
       ShellNavItem('milk_purchase', 'Milk Purchase', 'دودھ کی خریداری', Icons.local_shipping_outlined, () => const MilkCollectionScreen()),
     ShellNavItem('menu', 'Menu & Rates', 'مینو اور ریٹ', Icons.restaurant_menu, () => const MenuScreen()),
     ],
-    ShellNavItem('sale', 'Sale', 'سیل', Icons.shopping_cart_outlined, () => const SaleScreen()),
+    // Agency: roz ka kaam (Sale, Orders, Routes, Collection, Daily Report...) sab se upar.
+    if (Business.isAgency)
+      for (final l in bizLinks()) ShellNavItem(l.id, l.en, l.ur, l.icon, l.open),
+    ShellNavItem('sale', Business.isAgency ? 'Counter Sale' : 'Sale', Business.isAgency ? 'کاؤنٹر سیل' : 'سیل', Icons.shopping_cart_outlined, () => const SaleScreen()),
     ShellNavItem('quick_sale', 'Quick Sale', 'کوئیک سیل', Icons.timer_outlined, () => const SaleScreen(openQuickSale: true)),
     if (role == 'admin')
       ShellNavItem('purchase', 'Purchase', 'خریداری', Icons.inventory_2_outlined,
@@ -141,10 +145,11 @@ List<ShellNavItem> shellNavItems() {
     ShellNavItem('hw_stock', 'Stock Report', 'سٹاک رپورٹ', Icons.assessment_outlined, () => const HardwareStockReportScreen()),
     ShellNavItem('labels', 'Barcode Stickers', 'بارکوڈ اسٹیکر', Icons.qr_code_2, () => const LabelPrintScreen()),
     ],
-    for (final l in bizLinks()) ShellNavItem(l.id, l.en, l.ur, l.icon, l.open),
+    if (!Business.isAgency)
+      for (final l in bizLinks()) ShellNavItem(l.id, l.en, l.ur, l.icon, l.open),
     ShellNavItem('items', 'Items', 'آئٹمز', Icons.list_alt, () => const ItemsScreen()),
     ShellNavItem('low_stock', 'Low Stock', 'کم اسٹاک', Icons.warning_amber_rounded,
-        () => const StockReportScreen(lowStockOnly: true)),
+        () => Business.isAgency ? const BtItemsScreen(lowOnly: true) : const StockReportScreen(lowStockOnly: true)),
     ShellNavItem('day_book', 'Day book', 'روزنامچہ', Icons.menu_book_outlined, () => const DayBookScreen()),
     if (Permissions.canAnyReport())
       ShellNavItem('reports', 'Reports', 'رپورٹس', Icons.trending_up, () => const ReportsScreen()),
@@ -343,7 +348,7 @@ class _DesktopShellState extends State<DesktopShell> {
       if (k == LogicalKeyboardKey.keyD) {
         id = 'dashboard';
       } else if (k == LogicalKeyboardKey.keyN) {
-        id = 'sale';
+        id = Business.isAgency ? 'bt_bill' : 'sale';
       } else if (k == LogicalKeyboardKey.keyI) {
         id = 'items';
       } else if (k == LogicalKeyboardKey.keyL) {

@@ -72,6 +72,7 @@ import 'sale_screen.dart';
 import 'settings_screen.dart';
 import 'stock_report_screen.dart';
 import 'bt_bill_screen.dart';
+import 'bt_items_screen.dart';
 
 part 'dashboard_home.dart';
 
@@ -626,7 +627,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           p.flatTealFg,
           open: () => const MenuScreen()),
       ],
-      _Action('Sale', 'سیل', 'Full bill with khata & units', 'پورا بل، کھاتہ اور یونٹ', Icons.shopping_cart_outlined, p.flatPurpleBg, p.flatPurpleFg,
+      // Agency mein "Sale" us ki apni screen hai (dukandar + pack); ye aam wali "Counter Sale".
+      _Action(Business.isAgency ? 'Counter Sale' : 'Sale', Business.isAgency ? 'کاؤنٹر سیل' : 'سیل', 'Full bill with khata & units', 'پورا بل، کھاتہ اور یونٹ', Icons.shopping_cart_outlined, p.flatPurpleBg, p.flatPurpleFg,
           open: () => const SaleScreen()),
       _Action('Quick Sale', 'کوئیک سیل', 'Fast single-item sale', 'ایک آئٹم کی تیز سیل', Icons.timer_outlined, p.flatPurpleBg,
           p.flatPurpleFg,
@@ -694,7 +696,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           open: () => const PartyDashboardScreen()),
       _Action('Low Stock', 'کم اسٹاک', 'Items needing restock', 'دوبارہ منگوانے والی اشیاء', Icons.warning_amber_rounded, _partyRedBg,
           _partyRed,
-          open: () => const StockReportScreen(lowStockOnly: true)),
+          open: () => Business.isAgency ? const BtItemsScreen(lowOnly: true) : const StockReportScreen(lowStockOnly: true), // agency: pack mein
+          badge: Business.isAgency ? _kit?.badges['bt_items'] ?? 0 : 0),
       // Kotlin jaisa: Items tile sab roles ko (koi gate nahi). ItemsScreen ke andar cashier ko cost nahi
       // dikhta aur add/edit/delete sirf admin (lib/screens/items_screen.dart, items_repository.dart).
       _Action('Items', 'آئٹمز', 'Products, categories & units', 'پروڈکٹس، کیٹیگریز اور یونٹس', Icons.list_alt, p.flatBlueBg, p.flatBlueFg,
@@ -917,7 +920,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon(Icons.settings_outlined, Loc.t('Settings', 'سیٹنگز'), () => _push(const SettingsScreen())),
     ]);
     final newSale = FilledButton.icon(
-      onPressed: () => _push(Business.hasCounter ? const CounterScreen() : const SaleScreen()),
+      onPressed: () => _push(Business.isAgency ? const BtBillScreen() : Business.hasCounter ? const CounterScreen() : const SaleScreen()),
       icon: Icon(Business.hasCounter ? Icons.touch_app_outlined : Icons.add, size: 19),
       label: Text(Business.hasCounter ? Loc.t('Counter', 'کاؤنٹر') : Loc.t('New Sale', 'نئی سیل')),
     );

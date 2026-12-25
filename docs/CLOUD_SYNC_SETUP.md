@@ -58,3 +58,15 @@ dete) — Firebase console se banane hain. Agar ye na ho to sync "permission-den
 - [ ] Dono devices par stock ka number ek jaisa
 - [ ] Naya device jis ka `branch_members` document nahi — sync mein permission-denied aaye (ye sahi hai)
 - [ ] Access rules (Manage Users → Access) badlen → dusre device par sync ke baad nazar aayen
+
+## PC (Windows) ka pakka cloud login
+
+PC par Firebase ka anonymous login hamesha yaad nahi rehta: Device ID badal jaye to sync "permission denied" ho jati hai.
+Is liye har PC ko apna Email / Password user dein (phone par bhi laga sakte hain):
+
+1. Firebase Console › Authentication › Sign-in method › **Email/Password** on karein.
+2. Authentication › Users › **Add user**: PC ke liye ek email aur password banayein (har device ka alag).
+3. PC par app: Settings › Cloud Sync Setup › neeche **Cloud login email / password** likh kar Save, phir Sync Now.
+4. Jo Device ID nazar aaye use malik ke phone se approve karein (Settings › Users › Staff phones / PC). Aage ye ID nahi badlegi, dobara install par bhi nahi.
+
+Email / password isi PC ke Windows Credential Manager mein rehta hai (`lib/sync/pc_cloud_login.dart`); cloud ya backup mein nahi jata.

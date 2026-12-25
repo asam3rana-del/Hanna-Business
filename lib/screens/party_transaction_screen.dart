@@ -30,6 +30,7 @@ import '../widgets/slip_share.dart';
 import '../widgets/role_guard.dart';
 import 'bill_preview_screen.dart';
 import 'edit_party_dialog.dart';
+import 'party_ledger_screen.dart';
 import 'payments_screen.dart' show showPaymentDialog;
 import 'purchase_screen.dart';
 import 'sale_screen.dart';
@@ -559,6 +560,11 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
     }
   }
 
+  Future<void> _openLedger() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => PartyLedgerScreen(partyId: widget.partyId, partyName: _name, isCustomer: widget.isCustomer)));
+  }
+
   Future<void> _addBill() async {
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => widget.isCustomer
@@ -753,10 +759,12 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
           IconButton(tooltip: Loc.t('Edit', 'ترمیم'), icon: const Icon(Icons.edit_outlined), onPressed: _editParty),
           PopupMenuButton<String>(
             onSelected: (v) {
+              if (v == 'ledger') _openLedger();
               if (v == 'statement') _copyStatement();
               if (v == 'phone') _editPhone();
             },
             itemBuilder: (_) => [
+              PopupMenuItem(value: 'ledger', child: Text(Loc.t('Ledger', 'کھاتہ'))),
               PopupMenuItem(value: 'statement', child: Text(Loc.t('Send Statement', 'سٹیٹمنٹ بھیجیں'))),
               PopupMenuItem(value: 'phone', child: Text(Loc.t('Edit Phone', 'فون نمبر بدلیں'))),
             ],
@@ -844,6 +852,28 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
     final amount = st == null ? 0.0 : st.closing.abs();
     final noPhone = _phone.trim().isEmpty;
     final remindColor = _canRemind ? _actionBlue : p.textMuted.withValues(alpha: 0.6);
+    final narrow = MediaQuery.sizeOf(context).width < 480; // chhota phone: raqam naam ke neeche, warna naam dab jata hai
+    final balance =             Column(crossAxisAlignment: narrow ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(color: color.withValues(alpha: 0.13), shape: BoxShape.circle),
+                  child: Icon(give ? Icons.north_east : Icons.south_west, size: 15, color: color),
+                ),
+                const SizedBox(width: 8),
+                Text('${give ? Loc.t('Payable', 'قابل ادائیگی') : Loc.t('Receivable', 'قابل وصولی')}: ${_rs2(amount)}',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: color)),
+              ]),
+              if (widget.isCustomer) ...[
+                const SizedBox(height: 8),
+                Text(
+                  (st != null && st.creditLimit > 0)
+                      ? '${Loc.t('Credit Limit', 'کریڈٹ حد')}: ${_rs(st.creditLimit)}'
+                      : Loc.t('No Credit Limit Set', 'کریڈٹ حد مقرر نہیں'),
+                  style: TextStyle(fontSize: 14.5, color: p.textDark),
+                ),
+              ],
+            ]);
     return Container(
       decoration: _cardDeco(p),
       clipBehavior: Clip.antiAlias,
@@ -870,30 +900,14 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
                 ),
               ]),
             ),
-            const SizedBox(width: 8),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(color: color.withValues(alpha: 0.13), shape: BoxShape.circle),
-                  child: Icon(give ? Icons.north_east : Icons.south_west, size: 15, color: color),
-                ),
-                const SizedBox(width: 8),
-                Text('${give ? Loc.t('Payable', 'قابل ادائیگی') : Loc.t('Receivable', 'قابل وصولی')}: ${_rs2(amount)}',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: color)),
-              ]),
-              if (widget.isCustomer) ...[
-                const SizedBox(height: 8),
-                Text(
-                  (st != null && st.creditLimit > 0)
-                      ? '${Loc.t('Credit Limit', 'کریڈٹ حد')}: ${_rs(st.creditLimit)}'
-                      : Loc.t('No Credit Limit Set', 'کریڈٹ حد مقرر نہیں'),
-                  style: TextStyle(fontSize: 14.5, color: p.textDark),
-                ),
-              ],
-            ]),
+            if (!narrow) ...[const SizedBox(width: 8), balance],
           ]),
         ),
+        if (narrow)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: balance),
+          ),
         Container(
           color: const Color(0xFFF3F6F8).withValues(alpha: ThemeManager.isDark.value ? 0.06 : 1),
           child: IntrinsicHeight(
@@ -923,6 +937,17 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
                 ),
               ),
             ]),
+          ),
+        ),
+        Divider(height: 1, thickness: 1, color: p.border),
+        Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+          onTap: _openLedger,
+          leading: const Icon(Icons.menu_book_outlined, color: _actionBlue),
+          title: Text(Loc.t('Ledger', 'کھاتہ'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _actionBlue)),
+          subtitle: Text(Loc.t('Bills, payments and running balance', 'بل، ادائیگی اور چلتا بقایا'), style: TextStyle(fontSize: 13, color: p.textMuted)),
+          trailing: const Icon(Icons.chevron_right, color: _actionBlue),
           ),
         ),
       ]),
@@ -966,6 +991,10 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
         ],
       );
 
+  /// Chhote phone par bari raqam card se bahar na nikle.
+  Widget _fit(Widget c) => Align(
+      alignment: AlignmentDirectional.bottomStart, child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.bottomStart, child: c));
+
   Widget _iconBtn(AppPalette p, IconData icon, VoidCallback onTap) => InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -995,11 +1024,13 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
         ]),
         const SizedBox(height: 14),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          _col(p, Loc.t('Amount', 'رقم'), _rs2(r.amount.abs())),
-          const SizedBox(width: 44),
-          _col(p, Loc.t('Effect on balance', 'بیلنس پر اثر'),
-              raises ? Loc.t('Adds to balance', 'بیلنس میں اضافہ') : Loc.t('Reduces balance', 'بیلنس میں کمی'),
-              valueColor: color),
+          Expanded(child: _fit(_col(p, Loc.t('Amount', 'رقم'), _rs2(r.amount.abs())))),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _fit(_col(p, Loc.t('Effect on balance', 'بیلنس پر اثر'),
+                raises ? Loc.t('Adds to balance', 'بیلنس میں اضافہ') : Loc.t('Reduces balance', 'بیلنس میں کمی'),
+                valueColor: color)),
+          ),
         ]),
         if (r.note.isNotEmpty)
           Padding(
@@ -1051,13 +1082,13 @@ class _PartyTransactionScreenState extends State<PartyTransactionScreen> {
             ),
             const SizedBox(height: 16),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              _col(p, isPay ? Loc.t('Amount', 'رقم') : Loc.t('Total', 'کل'), _rs2(e.amount)),
-              const SizedBox(width: 44),
-              if (isPay)
-                _col(p, Loc.t('Method', 'ذریعہ'), pay!.method.toUpperCase())
-              else
-                _col(p, Loc.t('Balance', 'بقایا'), _rs2(due), valueColor: due > 0.009 ? p.red : null),
-              const Spacer(),
+              Expanded(child: _fit(_col(p, isPay ? Loc.t('Amount', 'رقم') : Loc.t('Total', 'کل'), _rs2(e.amount)))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _fit(isPay
+                    ? _col(p, Loc.t('Method', 'ذریعہ'), pay!.method.toUpperCase())
+                    : _col(p, Loc.t('Balance', 'بقایا'), _rs2(due), valueColor: due > 0.009 ? p.red : null)),
+              ),
               if (!isPay) _iconBtn(p, Icons.print_outlined, () => _printBill(e)),
               _iconBtn(p, Icons.share_outlined, () => isPay ? _copyReceipt(pay!) : _shareBill(e)),
               _moreMenu(p, e),

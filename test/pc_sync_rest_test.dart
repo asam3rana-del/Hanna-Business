@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -13,6 +14,7 @@ import 'package:ah_developer_kiryana_store/sync/branch_config_store.dart';
 import 'package:ah_developer_kiryana_store/sync/cloud_config_store.dart';
 import 'package:ah_developer_kiryana_store/sync/device_approval_screen.dart';
 import 'package:ah_developer_kiryana_store/sync/firestore_rest.dart';
+import 'package:ah_developer_kiryana_store/sync/pc_cloud_login.dart';
 import 'package:ah_developer_kiryana_store/sync/settings_sync.dart';
 import 'package:ah_developer_kiryana_store/sync/sync_api_rest.dart';
 import 'package:ah_developer_kiryana_store/sync/sync_repository.dart';
@@ -56,6 +58,11 @@ class FakeGoogle {
     if (path.contains('accounts:signUp')) {
       signUps++;
       return send(200, {'idToken': token, 'refreshToken': 'R1', 'localId': 'pc-uid', 'expiresIn': '3600'});
+    }
+    if (path.contains('accounts:signInWithPassword')) {
+      final m = jsonDecode(body) as Map;
+      if (m['password'] != 'sahi') return err(400, 'INVALID_LOGIN_CREDENTIALS');
+      return send(200, {'idToken': token, 'refreshToken': 'E1', 'localId': 'uid-${m['email']}', 'expiresIn': '3600'});
     }
     if (path.endsWith('/v1/token')) {
       refreshes++;
@@ -135,6 +142,8 @@ void main() {
   Future<void> open() async {
     HttpOverrides.global = null;
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    PcCloudLogin.forget();
     await AppDatabase.instance.close();
     await databaseFactory.setDatabasesPath((await Directory.systemTemp.createTemp('pcsync_')).path);
     await g.start();
@@ -174,6 +183,27 @@ void main() {
     await api.push(e('customer', 'c1', 'delete', {}, n: 3));
     expect(g.data('customers/c1')['_deleted'], true);
     expect(await api.currentUid(), 'pc-uid');
+  });
+
+  test('PC ka cloud login: Device ID pakki, dobara install par bhi wahi; hatane par wapas anonymous', () async {
+    await open();
+    expect([await api.currentUid(), g.signUps], ['pc-uid', 1]);
+    await PcCloudLogin.save(' pc@dukan.pk ', 'sahi');
+    await FirestoreRest.instance.idToken();
+    expect([await api.currentUid(), g.signUps], ['uid-pc@dukan.pk', 1]);
+    expect(await api.push(e('customer', 'c1', 'upsert', {'name': 'Ali', 'updatedAt': 5000})), isTrue);
+    // Naya install: prefs khali, login dobara likha => wahi ID, naya anonymous user nahi.
+    SharedPreferences.setMockInitialValues({});
+    await CloudConfigStore.save(const CloudConfig(projectId: 'x', apiKey: 'K', appId: '1:2:android:3'));
+    await FirestoreRest.instance.idToken(forceRefresh: true);
+    expect([await api.currentUid(), g.signUps], ['uid-pc@dukan.pk', 1]);
+    // Ghalat password: saaf ghalti, chupke se naya anonymous user nahi banta.
+    await PcCloudLogin.save('doosra@dukan.pk', 'ghalat');
+    await expectLater(FirestoreRest.instance.idToken(), throwsA(isA<RestFirebaseException>()));
+    expect(g.signUps, 1);
+    await PcCloudLogin.clear();
+    await FirestoreRest.instance.idToken();
+    expect([await api.currentUid(), g.signUps], ['pc-uid', 2]);
   });
 
   test('stock: do devices ek saath — dono ki bikri ginti mein, wahi entry dobara = asar nahi', () async {

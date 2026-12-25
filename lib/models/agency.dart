@@ -579,3 +579,19 @@ class BtClaim {
         at: _i(m['at']), note: _s(m['note']), got: _d(m['got']), gotAt: _i(m['gotAt']), how: _s(m['how']), deleted: m['del'] == true);
   }
 }
+
+// ------------------------------------------------------------------ salesman
+
+/// Salesman (app ka login zaroori nahi). [deleted] = list se hataya; purane bill aur hisaab par asar nahi.
+class BtMan {
+  const BtMan({required this.id, required this.name, this.phone = '', this.deleted = false});
+  final String id, name, phone;
+  final bool deleted;
+
+  String encode() => jsonEncode({'id': id, 'name': name, 'phone': phone, 'del': deleted});
+  static BtMan? decode(String raw) {
+    final m = _map(raw);
+    if (m == null || _s(m['id']).isEmpty || _s(m['name']).trim().isEmpty) return null;
+    return BtMan(id: _s(m['id']), name: _s(m['name']), phone: _s(m['phone']), deleted: m['del'] == true);
+  }
+}

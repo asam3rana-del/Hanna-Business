@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../db/agency_repository.dart';
-import '../db/user_repository.dart';
 import '../models/agency.dart';
 import '../services/session.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
 import '../utils/slip_pdf_data.dart' show slipMoney;
 import 'ag_ui.dart';
+import 'contact_pick_button.dart';
 
 /// Agency screens ke mushtarka hisse.
 
@@ -174,49 +174,115 @@ Widget btChoice<T>(String label, List<(T, String)> options, T value, ValueChange
       ),
     );
 
-/// Salesman ke naam: app ke users + jo pehle likhe ja chuke.
-Future<List<String>> btSalesmen() async {
-  final out = <String, String>{};
-  void add(String n) {
-    if (n.trim().isNotEmpty) out.putIfAbsent(n.trim().toLowerCase(), () => n.trim());
-  }
-
-  for (final u in await UserRepository.instance.activeUsers()) {
-    add(u.displayName.trim().isEmpty ? u.username : u.displayName);
-  }
-  for (final r in await AgencyRepository.instance.routes()) {
-    add(r.salesman);
-  }
-  for (final l in await AgencyRepository.instance.loads()) {
-    add(l.salesman);
-  }
-  return out.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+/// Naya salesman: naam aur phone (contacts se bhi). null = cancel.
+Future<String?> btNewSalesman(BuildContext context) async {
+  final n = TextEditingController(), phone = TextEditingController();
+  final ok = await btForm(
+    context,
+    title: Loc.t('Add Salesman', 'سیلز مین شامل کریں'),
+    fields: (_, __) => [
+      TextField(controller: n, autofocus: true, textCapitalization: TextCapitalization.words, decoration: agDec(Loc.t('Salesman name *', 'سیلز مین کا نام *'))),
+      TextField(
+          controller: phone,
+          keyboardType: TextInputType.phone,
+          decoration: agDec(Loc.t('Phone (optional)', 'فون (اختیاری)')).copyWith(suffixIcon: ContactPickButton(phone: phone, name: n))),
+    ],
+    save: () => AgencyRepository.instance.addSalesman(n.text, phone: phone.text),
+  );
+  return ok ? n.text.trim() : null;
 }
 
-/// Naam likhein ya neeche se chunein.
-class BtNameField extends StatelessWidget {
-  const BtNameField(this.controller, this.label, this.options, {super.key, required this.onPick});
+/// Salesman chunein, naya add karein ya list se hatayein (add / hatana sirf admin / manager).
+class BtSalesmanField extends StatefulWidget {
+  const BtSalesmanField(this.controller, this.label, {super.key, this.onPick});
   final TextEditingController controller;
   final String label;
-  final List<String> options;
-  final VoidCallback onPick;
+  final VoidCallback? onPick;
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(controller: controller, decoration: agDec(label), textCapitalization: TextCapitalization.words),
-        if (options.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Wrap(spacing: 6, children: [
-            for (final o in options.take(8))
-              ActionChip(
-                  label: Text(o),
-                  onPressed: () {
-                    controller.text = o;
-                    onPick();
-                  }),
-          ]),
-        ],
-      ]);
+  State<BtSalesmanField> createState() => _BtSalesmanFieldState();
+}
+
+class _BtSalesmanFieldState extends State<BtSalesmanField> {
+  List<String> _men = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_redraw);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_redraw);
+    super.dispose();
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _load() async {
+    final l = await AgencyRepository.instance.salesmen();
+    if (mounted) setState(() => _men = l);
+  }
+
+  void _pick(String n) {
+    widget.controller.text = n;
+    widget.onPick?.call();
+  }
+
+  Future<void> _add() async {
+    final n = await btNewSalesman(context);
+    if (n == null || !mounted) return;
+    await _load();
+    _pick(n);
+  }
+
+  Future<void> _remove(String n) async {
+    if (!await agConfirm(
+            context,
+            Loc.t('Remove $n?', '$n کو ہٹائیں؟'),
+            Loc.t('Only leaves this list. Old bills and accounts stay as they are.', 'صرف اس لسٹ سے ہٹے گا۔ پرانے بل اور حساب ویسے ہی رہیں گے۔'),
+            Loc.t('Remove', 'ہٹائیں'),
+            danger: true) ||
+        !mounted) {
+      return;
+    }
+    if (!await btTry(context, () => AgencyRepository.instance.removeSalesman(n)) || !mounted) return;
+    if (AgencyRepository.same(widget.controller.text, n)) _pick('');
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ThemeManager.palette;
+    final office = Session.isAdminOrManager;
+    final now = widget.controller.text.trim();
+    return InputDecorator(
+      decoration: agDec(widget.label),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (now.isNotEmpty && !_men.any((m) => AgencyRepository.same(m, now)))
+          InputChip(label: Text(now), selected: true, onDeleted: () => _pick(''), deleteButtonTooltipMessage: Loc.t('Clear', 'صاف کریں')), // purana naam, ab list mein nahi
+        if (_men.isEmpty)
+          Text(Loc.t('No salesman yet', 'ابھی کوئی سیلز مین نہیں'), style: TextStyle(fontSize: 13, color: p.textMuted)),
+        Wrap(spacing: 6, runSpacing: 2, children: [
+          for (final m in _men)
+            InputChip(
+              label: Text(m),
+              showCheckmark: true,
+              selected: AgencyRepository.same(m, now),
+              onSelected: (v) => _pick(v ? m : ''),
+              onDeleted: office ? () => _remove(m) : null,
+              deleteButtonTooltipMessage: Loc.t('Remove from list', 'لسٹ سے ہٹائیں'),
+            ),
+          if (office)
+            ActionChip(avatar: Icon(Icons.person_add_alt_1_outlined, size: 18, color: p.teal), label: Text(Loc.t('Add Salesman', 'سیلز مین شامل کریں')), onPressed: _add),
+        ]),
+      ]),
+    );
+  }
 }
 
 /// [-] 12 [+]  — tap = pack / bottle likhein.
@@ -328,7 +394,7 @@ Future<BtShopRow?> btNewShop(BuildContext context, {String routeId = '', String 
     title: Loc.t('New Shop', 'نئی دکان'),
     fields: (_, setD) => [
       TextField(controller: n, autofocus: true, textCapitalization: TextCapitalization.words, decoration: agDec(Loc.t('Shop name *', 'دکان کا نام *'))),
-      TextField(controller: phone, keyboardType: TextInputType.phone, decoration: agDec(Loc.t('Phone', 'فون'))),
+      TextField(controller: phone, keyboardType: TextInputType.phone, decoration: agDec(Loc.t('Phone', 'فون')).copyWith(suffixIcon: ContactPickButton(phone: phone, name: n))),
       TextField(controller: area, decoration: agDec(Loc.t('Area / address', 'علاقہ / پتہ'))),
       btChoice(Loc.t('Route', 'روٹ'), [('', Loc.t('No route', 'کوئی روٹ نہیں')), for (final r in routes) (r.id, r.name)], route, (v) => setD(() => route = v)),
       if (Session.isAdminOrManager) ...[

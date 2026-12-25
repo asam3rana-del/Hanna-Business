@@ -15,9 +15,7 @@ import 'party_transaction_screen.dart';
 class BtRoutesScreen extends StatelessWidget {
   const BtRoutesScreen({super.key});
 
-  static Future<bool> edit(BuildContext context, [BtRoute? r]) async {
-    final men = await btSalesmen();
-    if (!context.mounted) return false;
+  static Future<bool> edit(BuildContext context, [BtRoute? r]) {
     final name = TextEditingController(text: r?.name ?? ''), man = TextEditingController(text: r?.salesman ?? '');
     final days = {...?r?.days};
     return btForm(
@@ -30,7 +28,7 @@ class BtRoutesScreen extends StatelessWidget {
           for (var d = 1; d <= 7; d++)
             FilterChip(label: Text(btDay(d)), selected: days.contains(d), onSelected: (v) => setD(() => v ? days.add(d) : days.remove(d))),
         ]),
-        BtNameField(man, Loc.t('Salesman', 'سیلز مین'), men, onPick: () => setD(() {})),
+        BtSalesmanField(man, Loc.t('Salesman', 'سیلز مین')),
       ],
       save: () => AgencyRepository.instance.saveRoute(id: r?.id, name: name.text, days: days.toList(), salesman: man.text),
     );
@@ -255,7 +253,7 @@ class _BtRouteScreenState extends State<BtRouteScreen> {
         ]),
         const SizedBox(height: 4),
         Row(children: [
-          b(Icons.receipt_long, Loc.t('Bill', 'بل'), () => go(BtBillScreen(shop: s, routeId: _route?.id ?? '')), p.teal),
+          b(Icons.shopping_cart_outlined, Loc.t('Sale', 'سیل'), () => go(BtBillScreen(shop: s, routeId: _route?.id ?? '')), p.teal),
           b(Icons.event_note_outlined, Loc.t('Order', 'آرڈر'), () => go(BtBillScreen(shop: s, routeId: _route?.id ?? '', orderFirst: true)), p.flatPurpleFg),
           b(Icons.south_west, Loc.t('Receive', 'وصولی'), () async {
             final ok = await btMoney(context, '${Loc.t('Receive from', 'وصولی')}: ${s.name}',

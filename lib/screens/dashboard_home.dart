@@ -5,7 +5,7 @@ part of 'dashboard_screen.dart';
 extension _DashboardHome on _DashboardScreenState {
   /// Bara button: har karobar ka asal kaam. Baqi do (andar) dobara tile mein nahi aate.
   static Set<String> get _inHero => Business.isAgency
-      ? const {'Shop Bill', 'Purchase'}
+      ? const {'Sale', 'Purchase'}
       : Business.hasCounter
           ? const {'Counter', 'Purchase'}
           : const {'Sale', 'Quick Sale', 'Purchase'};
@@ -14,9 +14,10 @@ extension _DashboardHome on _DashboardScreenState {
   static List<_Action> _primaryOf(List<_Action> all) {
     if (Business.isAgency) {
       return _pick(all, const [
-        'Routes & Shops', 'Orders', 'Vans', 'Payment\nReceived', 'Payment\nMade', 'Customers &\nSuppliers', //
-        'Bottles & Rates', 'Schemes', 'Agency Report',
-      ], 9);
+        'Routes & Shops', 'Orders', 'Vans', 'Collection', 'Payment\nReceived', 'Payment\nMade', //
+        'Customers &\nSuppliers', 'Daily Report', 'Daily Bills', //
+        'Items', 'Low Stock', 'Bottles & Rates', 'Schemes', 'Chillers',
+      ], 12);
     }
     final own = Business.isHardware
         ? const ['Items &\nSizes', 'Quotations', 'Contractor\nSites', 'Mistri\nCommission', 'Stock\nReport']
@@ -434,7 +435,7 @@ extension _DashboardHome on _DashboardScreenState {
 
   /// (naam, chhoti tafseel, icon, tap, der tak dabana).
   static (String, String, IconData, Widget Function(), Widget Function()) get _hero => Business.isAgency
-      ? (Loc.t('Shop Bill', 'دکان کا بل'), Loc.t('Long press: counter sale', 'دیر تک دبائیں: کاؤنٹر سیل'), Icons.receipt_long,
+      ? (Loc.t('Sale', 'سیل'), Loc.t('Long press: counter sale', 'دیر تک دبائیں: کاؤنٹر سیل'), Icons.shopping_cart_outlined,
           () => const BtBillScreen(), () => const SaleScreen())
       : Business.hasCounter
           ? (Loc.t('Counter', 'کاؤنٹر'), Loc.t('Long press: full bill', 'دیر تک دبائیں: پورا بل'), Icons.touch_app_outlined,

@@ -475,6 +475,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ]);
   }
 
+  /// PC ki chauri window: cards [n] column mein (bayen se dayen); phone par wahi ek list.
+  List<Widget> _columns(int n, List<Widget> items) => n <= 1
+      ? items
+      : [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var c = 0; c < n; c++) ...[
+              if (c > 0) const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (var i = c; i < items.length; i += n) items[i]])),
+            ],
+          ]),
+        ];
+
   void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
   /// Kotlin SettingsActivity ke upar wali link rows (Parties, Items, Reports, Sale, Purchase, Expense,
@@ -493,7 +505,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       row(Icons.people_outline, 'Parties', 'پارٹیز', const PartyDashboardScreen()),
       row(Icons.list_alt, 'Items', 'آئٹمز', const ItemsScreen()),
       if (Permissions.canAnyReport()) row(Icons.trending_up, 'Reports', 'رپورٹس', const ReportsScreen()),
-      row(Icons.receipt_outlined, 'Sale', 'سیل', const SaleScreen()),
+      row(Icons.receipt_outlined, Business.isAgency ? 'Counter Sale' : 'Sale', Business.isAgency ? 'کاؤنٹر سیل' : 'سیل', const SaleScreen()),
       if (Business.hasCounter) ...[
       row(Icons.restaurant_menu, 'Menu & Rates', 'مینو اور ریٹ', const MenuScreen()),
       row(Icons.event_note_outlined, 'Advance Orders', 'ایڈوانس آرڈرز', const BakeryOrdersScreen(), color: p.flatPinkFg),
@@ -533,13 +545,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final admin = Session.isAdmin;
+    final wide = DesktopPrefs.wide(MediaQuery.sizeOf(context).width);
     return Scaffold(
       backgroundColor: ThemeManager.palette.bg,
       appBar: AppBar(backgroundColor: ThemeManager.palette.navy, foregroundColor: Colors.white, title: Text(Loc.t('Settings', 'سیٹنگز'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         PremiumHeader(title: _headerShop, subtitle: Loc.t('ONE APP FOR EVERY SHOP', 'ہر دکان کے لیے ایک ایپ')),
-        ..._linkRows(),
+        ..._columns(wide ? 3 : 1, _linkRows()),
         const SizedBox(height: 6),
+        ..._columns(wide ? 2 : 1, [
         if (admin)
           _card(Loc.t('Shop Information', 'دکان کی معلومات'), Icons.store, [
             _tf(_shopName, Loc.t('Shop Name', 'دکان کا نام')),
@@ -779,6 +793,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : Loc.t('OPEN DEMO SHOP', 'ڈیمو دکان کھولیں')),
             ),
           ]),
+        ]),
         OutlinedButton.icon(
           onPressed: _logout,
           icon: Icon(Icons.logout, color: ThemeManager.palette.red),
