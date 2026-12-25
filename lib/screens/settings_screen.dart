@@ -5,6 +5,8 @@ import '../db/user_repository.dart';
 import '../desktop/desktop_prefs.dart';
 import '../desktop/desktop_shell.dart' show showDesktopShortcuts;
 import '../models/misc_entities.dart';
+import '../services/dashboard_prefs.dart';
+import '../widgets/theme_scheme_picker.dart';
 import '../services/demo_mode.dart';
 import '../services/payment_info.dart';
 import '../services/app_lock.dart';
@@ -693,6 +695,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: dark,
               onChanged: (v) => ThemeManager.setDarkMode(v),
               title: Text(Loc.t('Dark mode', 'ڈارک موڈ')),
+            ),
+          ),
+          Text(Loc.t('Colour', 'رنگ'), style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const ThemeSchemePicker(),
+          const SizedBox(height: 14),
+          // Khali = tablet / PC par naya, phone par pehle wala (Hanna POS jaisa).
+          Text(Loc.t('Dashboard design', 'ڈیش بورڈ کا ڈیزائن'), style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<String?>(
+            valueListenable: DashboardPrefs.boardStyle,
+            builder: (context, v, __) => SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: 'old', icon: const Icon(Icons.grid_view_outlined, size: 18), label: Text(Loc.t('Classic', 'پہلے والا'))),
+                  ButtonSegment(value: 'new', icon: const Icon(Icons.insights_outlined, size: 18), label: Text(Loc.t('New', 'نیا'))),
+                ],
+                selected: {DashboardPrefs.useBoard(MediaQuery.sizeOf(context).width) ? 'new' : 'old'},
+                onSelectionChanged: (s) => DashboardPrefs.setBoardStyle(s.first),
+              ),
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: DashboardPrefs.hideAmounts,
+            builder: (_, hide, __) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: hide,
+              onChanged: DashboardPrefs.setHideAmounts,
+              title: Text(Loc.t('Hide amounts on Classic dashboard', 'پہلے والے ڈیش بورڈ پر رقم چھپی رہے')),
+              subtitle: Text(Loc.t('Tap the amount to see it', 'دیکھنے کے لیے رقم پر ٹیپ کریں')),
             ),
           ),
         ]),

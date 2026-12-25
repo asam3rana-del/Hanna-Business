@@ -16,6 +16,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/app_lock.dart';
 import 'services/crash_handler.dart';
+import 'services/dashboard_prefs.dart';
 import 'services/demo_mode.dart';
 import 'services/due_alert_service.dart';
 import 'services/session.dart';
@@ -48,6 +49,7 @@ void main() async {
     await BranchConfigStore.init();
     await Loc.load();
     await ThemeManager.load();
+    await DashboardPrefs.load();
     await DesktopPrefs.load(); // PC: text size + sidebar (phone par kuch nahi)
     await Session.load();
     // License / trial (offline). Na ho to app sirf License screen dikhati hai — data mehfooz.
@@ -157,10 +159,11 @@ class _AhDeveloperAppState extends State<AhDeveloperApp> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([Loc.language, ThemeManager.isDark, DemoMode.notifier, LicenseService.notifier, Business.notifier]),
+      listenable: Listenable.merge([Loc.language, ThemeManager.isDark, ThemeManager.scheme, DemoMode.notifier, LicenseService.notifier, Business.notifier]),
       builder: (context, _) {
         final lang = Loc.language.value;
         final dark = ThemeManager.isDark.value;
+        final scheme = ThemeManager.scheme.value;
         final p = ThemeManager.palette;
         final demo = DemoMode.enabled;
         final licensed = LicenseService.current.allowed;
@@ -168,11 +171,11 @@ class _AhDeveloperAppState extends State<AhDeveloperApp> {
         return MaterialApp(
           navigatorKey: AppLock.navigatorKey,
           // PC sidebar ko pata rahe kaunsi screen / dialog upar hai.
-          navigatorObservers: [DesktopShell.observerFor('$lang-$dark-$demo-$licensed-$biz')],
+          navigatorObservers: [DesktopShell.observerFor('$lang-$dark-$scheme-$demo-$licensed-$biz')],
           // zabaan / theme badalne par saari screens dobara ban jayein
           // Demo on/off par bhi poora tree naya (kisi screen mein doosri dukaan ka purana data na reh jaye).
           // License activate / expire par bhi poori app nayi (gate screen <-> app).
-          key: ValueKey('$lang-$dark-$demo-$licensed-$biz'),
+          key: ValueKey('$lang-$dark-$scheme-$demo-$licensed-$biz'),
           title: demo ? 'Hanna Business (DEMO)' : 'Hanna Business',
           debugShowCheckedModeBanner: false,
           theme: _buildTheme(p, dark),

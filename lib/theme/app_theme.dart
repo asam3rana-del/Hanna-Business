@@ -12,7 +12,7 @@ class AppTheme {
   AppTheme._();
 
   /// Gehre surfaces ka accent (berry-rose) — naam purana.
-  static const gold = ThemeManager.gold;
+  static Color get gold => ThemeManager.gold;
 
   static ThemeData build(AppPalette p, bool dark) {
     final brightness = dark ? Brightness.dark : Brightness.light;
@@ -132,7 +132,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: dark ? p.navyLight : p.navy,
-        contentTextStyle: const TextStyle(color: ThemeManager.cream, fontSize: 14, fontWeight: FontWeight.w500),
+        contentTextStyle: TextStyle(color: ThemeManager.cream, fontSize: 14, fontWeight: FontWeight.w500),
         actionTextColor: gold,
         shape: RoundedRectangleBorder(borderRadius: r14),
         elevation: 4,
@@ -147,9 +147,9 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         side: BorderSide(color: p.border),
         backgroundColor: p.cardWhite,
-        selectedColor: p.flatAmberBg,
+        selectedColor: p.savedHighlightBg,
         labelStyle: TextStyle(color: p.textDark, fontWeight: FontWeight.w600),
-        checkmarkColor: p.flatAmberFg,
+        checkmarkColor: p.navyInk,
       ),
       listTileTheme: ListTileThemeData(
         iconColor: p.navyInk,

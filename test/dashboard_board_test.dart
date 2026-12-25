@@ -22,6 +22,7 @@ import 'package:ah_developer_kiryana_store/models/shoe.dart';
 import 'package:ah_developer_kiryana_store/screens/biz_kit.dart';
 import 'package:ah_developer_kiryana_store/screens/dashboard_screen.dart';
 import 'package:ah_developer_kiryana_store/services/business_type.dart';
+import 'package:ah_developer_kiryana_store/services/dashboard_prefs.dart';
 import 'package:ah_developer_kiryana_store/services/session.dart';
 import 'package:ah_developer_kiryana_store/theme/app_theme.dart';
 import 'package:ah_developer_kiryana_store/theme/theme_manager.dart';
@@ -40,6 +41,7 @@ void main() {
     Session.username = 'malik';
     Session.role = 'admin';
     await Business.save(business);
+    DashboardPrefs.boardStyle.value = 'new';
     switch (business) {
       case Business.hardware:
         await HardwareRepository.instance.create(const HwItemDraft(item: 'PVC Pipe', company: 'Popular', group: HwGroup.sanitary, reorder: 5, sizes: [
@@ -85,6 +87,7 @@ void main() {
   tearDown(() {
     DesktopPrefs.debugIsDesktop = null;
     ThemeManager.isDark.value = true;
+    DashboardPrefs.boardStyle.value = null;
     Business.notifier.value = '';
     Session.username = null;
     Session.role = 'cashier';

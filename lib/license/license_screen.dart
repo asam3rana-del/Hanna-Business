@@ -217,13 +217,13 @@ class _LicenseScreenState extends State<LicenseScreen> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(title,
-                                style: const TextStyle(color: ThemeManager.cream, fontSize: 18, fontWeight: FontWeight.w900)),
+                                style: TextStyle(color: ThemeManager.cream, fontSize: 18, fontWeight: FontWeight.w900)),
                             const SizedBox(height: 4),
                             Text(sub, style: TextStyle(color: ThemeManager.cream.withValues(alpha: 0.72), fontSize: 13)),
                             if (info != null && info.shop.isNotEmpty) ...[
                               const SizedBox(height: 6),
                               Text(Loc.t('Licensed to: ${info.shop}', 'لائسنس: ${info.shop}'),
-                                  style: const TextStyle(color: ThemeManager.gold, fontWeight: FontWeight.w800)),
+                                  style: TextStyle(color: ThemeManager.gold, fontWeight: FontWeight.w800)),
                             ],
                           ]),
                         ),

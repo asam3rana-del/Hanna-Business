@@ -26,7 +26,7 @@ class FoodHero extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: radius,
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [ThemeManager.heroTop, ThemeManager.heroBottom],
@@ -91,7 +91,7 @@ class GlassIconButton extends StatelessWidget {
             height: 40,
             child: Stack(alignment: Alignment.center, children: [
               busy
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: ThemeManager.gold))
                   : Icon(icon, size: 19, color: ThemeManager.cream),
               if (dot && !busy)

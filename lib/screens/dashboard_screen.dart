@@ -12,6 +12,7 @@ import '../desktop/desktop_shell.dart';
 import '../models/misc_entities.dart';
 import '../models/product.dart';
 import '../models/sized_kind.dart';
+import '../services/dashboard_prefs.dart';
 import '../services/biometric.dart';
 import '../services/crash_handler.dart';
 import '../services/crash_reporter.dart';
@@ -70,6 +71,9 @@ import 'sale_history_screen.dart';
 import 'sale_screen.dart';
 import 'settings_screen.dart';
 import 'stock_report_screen.dart';
+import 'bt_bill_screen.dart';
+
+part 'dashboard_home.dart';
 
 /// Ek dashboard card. [open] aur [onTap] dono null => abhi port nahi hua ("Coming soon").
 class _Action {
@@ -728,13 +732,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => _updateBackGuard(_buildBody(context));
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+        valueListenable: DashboardPrefs.boardStyle,
+        builder: (context, _, __) => _updateBackGuard(_buildBody(context)),
+      );
+
+  final Set<String> _shown = {}; // Classic: jin ki chhupi raqam abhi dikh rahi hai (sale / get / give)
+
+  /// Extension (dashboard_home.dart) se setState.
+  void _set(VoidCallback f) => setState(f);
 
   /// Phone: ek ke neeche ek. Tablet / PC: baayen menu (PC par DesktopShell ka apna), upar patti, 4 card,
   /// chart ke saath live sales, phir top maal ki table. Har karobar ka apna board aur apne figures.
   Widget _buildBody(BuildContext context) {
     final p = _p;
     final mq = MediaQuery.of(context);
+    // Settings > Dashboard design: naya board ya pehle wala.
+    if (!DashboardPrefs.useBoard(mq.size.width)) return _homeBody(p, mq);
     final tablet = !DesktopPrefs.isDesktop && mq.size.width >= 700;
     final menu = tablet || DesktopPrefs.wide(mq.size.width); // baayen menu maujood hai
     final page = RefreshIndicator(

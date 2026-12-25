@@ -47,12 +47,12 @@ class AboutScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text(AppInfo.appName.toUpperCase(),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: ThemeManager.cream, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 3)),
                 const SizedBox(height: 6),
                 Text(Loc.t('ONE APP FOR EVERY SHOP', 'ہر دکان کے لیے ایک ایپ'),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: ThemeManager.gold, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 2.4)),
                 const SizedBox(height: 14),
                 Container(

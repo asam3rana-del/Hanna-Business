@@ -222,7 +222,7 @@ class _MonthlyBodyState extends State<_MonthlyBody> {
   }
 
   Widget _header(AppPalette p) => Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(colors: [ThemeManager.heroTop, ThemeManager.heroBottom]),
         ),
         padding: EdgeInsets.fromLTRB(8, MediaQuery.of(context).padding.top + 10, 16, 18),

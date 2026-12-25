@@ -39,7 +39,7 @@ class PremiumHeader extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [ThemeManager.heroTop, ThemeManager.heroBottom],
@@ -91,7 +91,7 @@ class PremiumHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(color: ThemeManager.cream, fontSize: 18.5, fontWeight: FontWeight.w900, letterSpacing: 0.6),
+                  style: TextStyle(color: ThemeManager.cream, fontSize: 18.5, fontWeight: FontWeight.w900, letterSpacing: 0.6),
                 ),
                 const SizedBox(height: 3),
                 Text(

@@ -102,7 +102,8 @@ class DashboardTotals {
 
   /// null => is role ko profit nahi dikhta (data layer par bhi rokta hai).
   final double? profit;
-  const DashboardTotals(this.sale, this.profit);
+  final int bills;
+  const DashboardTotals(this.sale, this.profit, [this.bills = 0]);
 }
 
 class DashboardRepository {
@@ -122,12 +123,13 @@ class DashboardRepository {
     final args = [r.start, r.end];
     final sale = await _scalar(
         "SELECT COALESCE(SUM(total),0) FROM sales WHERE createdAt BETWEEN ? AND ? AND status!='returned'", args);
-    if (!showsProfitCard(Session.role)) return DashboardTotals(sale, null);
+    final bills = (await _scalar("SELECT COUNT(*) FROM sales WHERE createdAt BETWEEN ? AND ? AND status!='returned'", args)).toInt();
+    if (!showsProfitCard(Session.role)) return DashboardTotals(sale, null, bills);
     final cogs = await _scalar(
         'SELECT COALESCE(SUM(si.cost),0) FROM sale_items si JOIN sales s ON si.invoice=s.invoice '
         "WHERE s.createdAt BETWEEN ? AND ? AND s.status!='returned'",
         args);
-    return DashboardTotals(sale, dashboardProfit(sale, cogs));
+    return DashboardTotals(sale, dashboardProfit(sale, cogs), bills);
   }
 
   /// You'll Get / You'll Give — Party Dashboard jaisi hi live-ledger closings (partyTotals).

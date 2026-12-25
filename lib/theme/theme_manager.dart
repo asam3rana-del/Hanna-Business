@@ -27,6 +27,48 @@ class AppPalette {
     required this.flatBlueBg, required this.flatBlueFg, required this.flatPinkBg, required this.flatPinkFg,
     required this.flatTealBg, required this.flatTealFg, required this.flatAmberBg, required this.flatAmberFg,
   });
+
+  /// Sirf brand (pehchaan) wale rang badle — hara / laal (mila / baqaya), likhai aur chips WAHI rehte hain.
+  AppPalette withBrand({
+    required Color bg, required Color cardWhite, required Color navy, required Color navyLight, required Color navyInk,
+    required Color border, required Color fieldFill, required Color accent, required Color soft, required Color metal,
+  }) =>
+      AppPalette(
+        bg: bg, cardWhite: cardWhite, navy: navy, teal: accent, red: red, textDark: textDark, textMuted: textMuted,
+        border: border, amber: amber, fieldFill: fieldFill, headerSubtitleColor: Color.lerp(metal, navy, 0.18)!,
+        headerBadgeOverlay: headerBadgeOverlay, savedHighlightBg: soft, navyInk: navyInk, navyLight: navyLight,
+        tealDark: Color.lerp(accent, const Color(0xFF000000), 0.2)!, redDark: redDark, blue: blue, orange: orange, purple: purple,
+        flatPurpleBg: flatPurpleBg, flatPurpleFg: flatPurpleFg, flatCoralBg: flatCoralBg, flatCoralFg: flatCoralFg,
+        flatBlueBg: flatBlueBg, flatBlueFg: flatBlueFg, flatPinkBg: flatPinkBg, flatPinkFg: flatPinkFg,
+        flatTealBg: flatTealBg, flatTealFg: flatTealFg, flatAmberBg: flatAmberBg, flatAmberFg: flatAmberFg,
+      );
+}
+
+/// Rang-scheme (Hanna POS wali): har ek Light + Dark dono mein. Hisaab ke rang (hara = mila, laal = baqaya) nahi badalte.
+@immutable
+class ThemeScheme {
+  final String id, nameEn, nameUr;
+
+  /// [metal] = gehre header par chamakta rang (dark mode ka accent bhi); [lightAccent] = light mode ka accent.
+  final Color header, headerLight, metal, onMetal, lightAccent;
+  final Color darkBg, darkCard, darkBorder, darkField, darkSoft, darkInk;
+  final Color lightBg, lightBorder, lightField, lightSoft;
+  const ThemeScheme({
+    required this.id, required this.nameEn, required this.nameUr,
+    required this.header, required this.headerLight, required this.metal, required this.onMetal,
+    required this.lightAccent,
+    required this.darkBg, required this.darkCard, required this.darkBorder, required this.darkField,
+    required this.darkSoft, required this.darkInk,
+    required this.lightBg, required this.lightBorder, required this.lightField, required this.lightSoft,
+  });
+
+  AppPalette lightOf(AppPalette base) => base.withBrand(
+      bg: lightBg, cardWhite: const Color(0xFFFFFFFF), navy: header, navyLight: headerLight, navyInk: header,
+      border: lightBorder, fieldFill: lightField, accent: lightAccent, soft: lightSoft, metal: metal);
+
+  AppPalette darkOf(AppPalette base) => base.withBrand(
+      bg: darkBg, cardWhite: darkCard, navy: header, navyLight: headerLight, navyInk: darkInk,
+      border: darkBorder, fieldFill: darkField, accent: metal, soft: darkSoft, metal: metal);
 }
 
 class ThemeManager {
@@ -71,16 +113,96 @@ class ThemeManager {
     flatAmberBg: Color(0xFF3E2C12), flatAmberFg: Color(0xFFF2CF8A),
   );
 
-  /// Premium gradient (hero header / desktop top bar / screen header): dark cocoa -> kaali.
-  static const heroTop = Color(0xFF0D0D0F);
-  static const heroBottom = Color(0xFF3A3018);
+  static const _keyScheme = 'theme_scheme';
 
-  /// Hero / gehre surfaces par accent (gold) aur us par likhne ka rang.
-  /// (Naam purane hain — "gold" Business ka accent hai; sirf gehre background par istemal.)
-  static const gold = Color(0xFFE3B861);
-  static const goldSoft = Color(0xFFF4E3BC);
-  static const onGold = Color(0xFF17130A);
-  static const cream = Color(0xFFF6F2E7);
+  /// Asal rang: "Black & Gold" (upar wale [light] / [dark]).
+  static const base = 'black_gold';
+
+  static const schemes = <ThemeScheme>[
+    ThemeScheme(
+      id: 'navy_gold', nameEn: 'Navy Gold', nameUr: 'نیوی سنہرا',
+      header: Color(0xFF0B1426), headerLight: Color(0xFF1C2742), metal: Color(0xFFE2C27D), onMetal: Color(0xFF1A1406),
+      lightAccent: Color(0xFF85661D),
+      darkBg: Color(0xFF0A0F1C), darkCard: Color(0xFF121829), darkBorder: Color(0xFF232B3E), darkField: Color(0xFF161D2E),
+      darkSoft: Color(0xFF1A2133), darkInk: Color(0xFFE9D9AE),
+      lightBg: Color(0xFFF6F4EF), lightBorder: Color(0xFFE6E1D3), lightField: Color(0xFFF3F0E8),
+      lightSoft: Color(0xFFF4ECD8),
+    ),
+    ThemeScheme(
+      id: 'emerald', nameEn: 'Emerald Royal', nameUr: 'زمرد شاہی',
+      header: Color(0xFF0B3D2E), headerLight: Color(0xFF14513E), metal: Color(0xFFDDBF6E), onMetal: Color(0xFF1A1406),
+      lightAccent: Color(0xFF765A12),
+      darkBg: Color(0xFF071A14), darkCard: Color(0xFF0E241C), darkBorder: Color(0xFF1E3A2F), darkField: Color(0xFF11291F),
+      darkSoft: Color(0xFF13281F), darkInk: Color(0xFFE9D9AE),
+      lightBg: Color(0xFFF4F1E8), lightBorder: Color(0xFFE2DCCB), lightField: Color(0xFFEFEBDF),
+      lightSoft: Color(0xFFF2EAD3),
+    ),
+    ThemeScheme(
+      id: 'maroon', nameEn: 'Royal Maroon', nameUr: 'شاہی مرون',
+      header: Color(0xFF4A0E1E), headerLight: Color(0xFF64182C), metal: Color(0xFFE6B79C), onMetal: Color(0xFF2A0A12),
+      lightAccent: Color(0xFF8A4127),
+      darkBg: Color(0xFF160A0E), darkCard: Color(0xFF221117), darkBorder: Color(0xFF3A2028), darkField: Color(0xFF1E0F14),
+      darkSoft: Color(0xFF2A141B), darkInk: Color(0xFFF0CDBB),
+      lightBg: Color(0xFFFAF3EF), lightBorder: Color(0xFFEBDDD6), lightField: Color(0xFFF5EBE6),
+      lightSoft: Color(0xFFF6E4DA),
+    ),
+    ThemeScheme(
+      id: 'onyx', nameEn: 'Onyx Copper', nameUr: 'سیاہ تانبا',
+      header: Color(0xFF16181C), headerLight: Color(0xFF2A2E35), metal: Color(0xFFE0A070), onMetal: Color(0xFF1A0E06),
+      lightAccent: Color(0xFF934A1A),
+      darkBg: Color(0xFF0E0F12), darkCard: Color(0xFF1A1C21), darkBorder: Color(0xFF2C3038), darkField: Color(0xFF1F2228),
+      darkSoft: Color(0xFF2A221C), darkInk: Color(0xFFEFC9A6),
+      lightBg: Color(0xFFF4F2EF), lightBorder: Color(0xFFE2DED8), lightField: Color(0xFFEEEBE6),
+      lightSoft: Color(0xFFF5E6D9),
+    ),
+    ThemeScheme(
+      id: 'purple', nameEn: 'Royal Purple', nameUr: 'شاہی جامنی',
+      header: Color(0xFF2E1A47), headerLight: Color(0xFF432A63), metal: Color(0xFFE3C77E), onMetal: Color(0xFF1E1030),
+      lightAccent: Color(0xFF765A12),
+      darkBg: Color(0xFF120B1C), darkCard: Color(0xFF1C1329), darkBorder: Color(0xFF33264A), darkField: Color(0xFF1A1226),
+      darkSoft: Color(0xFF241A33), darkInk: Color(0xFFE9D9AE),
+      lightBg: Color(0xFFF6F2FA), lightBorder: Color(0xFFE4DCEE), lightField: Color(0xFFF0EAF6),
+      lightSoft: Color(0xFFF1E9D6),
+    ),
+    ThemeScheme(
+      id: 'ruby', nameEn: 'Midnight Ruby', nameUr: 'آدھی رات یاقوت',
+      header: Color(0xFF0D0D14), headerLight: Color(0xFF22222E), metal: Color(0xFFF08A99), onMetal: Color(0xFF2A0A10),
+      lightAccent: Color(0xFF9E1B33),
+      darkBg: Color(0xFF09090E), darkCard: Color(0xFF15151E), darkBorder: Color(0xFF2A2A38), darkField: Color(0xFF1A1A24),
+      darkSoft: Color(0xFF2A1519), darkInk: Color(0xFFF4B9C2),
+      lightBg: Color(0xFFF5F5F8), lightBorder: Color(0xFFE0E0E8), lightField: Color(0xFFEEEEF3),
+      lightSoft: Color(0xFFF8E3E7),
+    ),
+  ];
+
+  /// Chuni hui scheme ([base] ya [schemes] mein se koi id). Sirf is device par.
+  static final ValueNotifier<String> scheme = ValueNotifier<String>(base);
+
+  static ThemeScheme? schemeById(String? id) {
+    for (final x in schemes) {
+      if (x.id == id) return x;
+    }
+    return null;
+  }
+
+  static Future<void> setScheme(String id) async {
+    final v = schemeById(id)?.id ?? base;
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_keyScheme, v);
+    scheme.value = v;
+  }
+
+  static ThemeScheme? get _now => schemeById(scheme.value);
+
+  /// Premium gradient (hero header / desktop top bar / screen header).
+  static Color get heroTop => _now == null ? const Color(0xFF0D0D0F) : Color.lerp(_now!.header, const Color(0xFF000000), 0.25)!;
+  static Color get heroBottom => _now?.headerLight ?? const Color(0xFF3A3018);
+
+  /// Hero / gehre surfaces par accent aur us par likhne ka rang. (Naam "gold" purana hai.)
+  static Color get gold => _now?.metal ?? const Color(0xFFE3B861);
+  static Color get goldSoft => _now == null ? const Color(0xFFF4E3BC) : Color.lerp(_now!.metal, const Color(0xFFFFFFFF), 0.6)!;
+  static Color get onGold => _now?.onMetal ?? const Color(0xFF17130A);
+  static Color get cream => _now == null ? const Color(0xFFF6F2E7) : const Color(0xFFF7F1E3);
 
   /// Accent (palette.teal) wale button par likhne ka rang: light mode mein accent gehra (safed text),
   /// dark mode mein halka (gehra text).
@@ -89,10 +211,19 @@ class ThemeManager {
   /// MaterialApp is par listen karta hai — toggle par poori app dobara banti hai.
   static final ValueNotifier<bool> isDark = ValueNotifier<bool>(true); // Fitness jaisa: dark default
 
-  static AppPalette get palette => isDark.value ? dark : light;
+  static AppPalette get palette => paletteFor(isDark.value, scheme.value);
+
+  // Har (scheme, mode) ka palette ek hi dafa banta hai.
+  static final _cache = <String, AppPalette>{};
+  static AppPalette paletteFor(bool isDark, String id) {
+    final s = schemeById(id);
+    if (s == null) return isDark ? dark : light;
+    return _cache.putIfAbsent('$id-$isDark', () => isDark ? s.darkOf(dark) : s.lightOf(light));
+  }
 
   static Future<void> load() async {
     final p = await SharedPreferences.getInstance();
+    scheme.value = schemeById(p.getString(_keyScheme))?.id ?? base;
     isDark.value = p.getBool(_keyDarkMode) ?? true;
   }
 

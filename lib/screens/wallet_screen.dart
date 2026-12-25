@@ -105,18 +105,18 @@ class _WalletScreenState extends State<WalletScreen> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
-                        gradient: const LinearGradient(colors: [ThemeManager.heroTop, ThemeManager.heroBottom]),
+                        gradient: LinearGradient(colors: [ThemeManager.heroTop, ThemeManager.heroBottom]),
                       ),
                       child: Row(children: [
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(Loc.t('Commission earned', 'کمیشن کمایا'), style: const TextStyle(color: ThemeManager.goldSoft)),
+                            Text(Loc.t('Commission earned', 'کمیشن کمایا'), style: TextStyle(color: ThemeManager.goldSoft)),
                             Text(fmtRs(s.commission()),
                                 style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900)),
                           ]),
                         ),
                         Text('${s.entries.where((e) => !e.isCommission).length} ${Loc.t('entries', 'انٹریاں')}',
-                            style: const TextStyle(color: ThemeManager.cream)),
+                            style: TextStyle(color: ThemeManager.cream)),
                       ]),
                     ),
                     const SizedBox(height: 12),

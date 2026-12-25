@@ -166,7 +166,7 @@ class _DayBookScreenState extends State<DayBookScreen> {
           ),
         );
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(colors: [ThemeManager.heroTop, ThemeManager.heroBottom]),
       ),
       padding: EdgeInsets.fromLTRB(8, MediaQuery.of(context).padding.top + 10, 16, 16),

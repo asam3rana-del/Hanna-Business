@@ -559,7 +559,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [ThemeManager.heroTop, ThemeManager.heroBottom]),
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [ThemeManager.heroTop, ThemeManager.heroBottom]),
         ),
         child: SafeArea(
           child: Center(
@@ -570,11 +570,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const HannaBusinessLogo(size: 88, glow: true),
                   const SizedBox(height: 18),
-                  const Text('HANNA BUSINESS',
+                  Text('HANNA BUSINESS',
                       style: TextStyle(color: ThemeManager.cream, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 4)),
                   const SizedBox(height: 6),
                   Text(_setupMode ? Loc.t('FIRST-TIME SETUP', 'پہلی دفعہ سیٹ اپ') : 'EXECUTIVE POINT OF SALE',
-                      style: const TextStyle(color: ThemeManager.gold, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 3)),
+                      style: TextStyle(color: ThemeManager.gold, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 3)),
                   const SizedBox(height: 26),
                   Card(
                     elevation: 12,

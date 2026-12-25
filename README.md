@@ -4,6 +4,9 @@ Ek app, kai karobar: shuru mein karobar chunein (Hardware, Cloth, Garments, Shoe
 Android / iOS `com.hannasolutions.business`, Windows data `%APPDATA%\Hanna Solutions\Hanna Business`,
 installer `HannaBusiness-Setup-<version>.exe` (apna AppId). Series ki baqi apps ke saath ek hi phone / PC par chal sakti hai.
 
+## Dashboard aur rang
+- Settings › Appearance: 7 rang (`ThemeManager.schemes` + `base`), Light / Dark, aur Dashboard **Classic** (`dashboard_home.dart`, phone par default) ya **New**. Sab sirf us device par.
+
 ## Modules
 - **Karobar ka chunao:** `lib/services/business_type.dart` (setting `business_type`), screen `business_pick_screen.dart`. Naya karobar yahin se juta hai. Database sab ka ek hai.
 - **Hardware:** item + size ka stock, quotation, thekedar ki sites, mistri commission, company rate update, sariya wazan, barcode sticker.
