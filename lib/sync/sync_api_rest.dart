@@ -22,7 +22,7 @@ import 'sync_types.dart';
 /// `pushedAt` se der wali entries.
 ///
 /// FARQ: secure staff mode (callable functions) PC par nahi — yahan istemal nahi.
-class RestSyncApi implements SyncBackend, DeviceApproval {
+class RestSyncApi implements SyncBackend, SyncHeartbeat, DeviceApproval {
   RestSyncApi._();
   static final RestSyncApi instance = RestSyncApi._();
 
@@ -260,6 +260,36 @@ class RestSyncApi implements SyncBackend, DeviceApproval {
       if (denied) throw SyncPermissionDeniedException(msg);
       throw SyncPushException(msg);
     }
+  }
+
+  // ---------------------------------------------------------------- HEARTBEAT ([SyncHeartbeat])
+
+  @override
+  Future<String> readHeartbeat() async {
+    if (!await _ready()) throw StateError('cloud not ready');
+    final branch = BranchConfigStore.current;
+    if (branch.trim().isEmpty) throw StateError('no branch');
+    final d = await _fs.getDoc(heartbeatCollection, branch);
+    if (!d.exists) return '';
+    final m = d.data() ?? const {};
+    return '${m['at']}|${m['n']}';
+  }
+
+  @override
+  Future<void> bumpHeartbeat() async {
+    if (!await _ready()) return;
+    final branch = BranchConfigStore.current;
+    if (branch.trim().isEmpty) return;
+    final project = await _fs.projectId();
+    // QUOTA FIX: `n` counter (atomic +1, mobile jaisa) — sirf apna push ho to poori pull nahi (heartbeatOnlyOwnBump).
+    final w = _fs.updateWrite(project, heartbeatCollection, branch, {'branchId': branch, 'at': nowMs()}, merge: true);
+    w['updateTransforms'] = [
+      {
+        'fieldPath': 'n',
+        'increment': {'integerValue': '1'},
+      },
+    ];
+    await _fs.commit([w]);
   }
 
   // ---------------------------------------------------------------- NAYA DEVICE ([DeviceApproval])

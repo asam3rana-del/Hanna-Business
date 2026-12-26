@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../db/app_database.dart';
 import '../services/demo_mode.dart';
+import '../services/error_log.dart';
 import 'clock_check.dart';
 import 'cloud_config_store.dart';
 import 'sync_queue_dao.dart';
@@ -21,6 +22,22 @@ class SyncRepository {
   SyncRepository._();
 
   static const String prefsLastSync = 'sync_prefs.last_sync_time';
+
+  /// Aakhri kamyab pull ke waqt ka heartbeat ([SyncHeartbeat]).
+  static const String prefsLastHeartbeat = 'sync_prefs.last_heartbeat';
+
+  /// Aakhri poori pull kab hui (ms).
+  static const String prefsLastFullPull = 'sync_prefs.last_full_pull';
+
+  /// Kuch bheja magar heartbeat abhi nahi badla (net gaya / app band): agli sync par badlo, warna doosre devices ko
+  /// ghanton pata na chale.
+  static const String prefsBumpOwed = 'sync_prefs.bump_owed';
+
+  /// Heartbeat wahi ho tab bhi itni der baad ek poori pull (koi purani build heartbeat na badle to bhi data aaye).
+  static const int fullPullEveryMs = 3 * 60 * 60 * 1000;
+
+  /// Agli sync heartbeat dekhe baghair poori pull kare (Settings > Sync Now).
+  static bool forceNextPull = false;
 
   /// Push ki had per cycle (Kotlin `pending(limit = 200)`).
   static const int pushBatchLimit = 200;
@@ -53,6 +70,7 @@ class SyncRepository {
   static Future<void> resetSyncCheckpoint(int timestampMillis) async {
     final p = await SharedPreferences.getInstance();
     await p.setInt(prefsLastSync, timestampMillis);
+    await p.remove(prefsLastHeartbeat); // agli sync zaroor poori pull kare
   }
 
   static Future<int> lastSyncTime() async {
@@ -158,6 +176,10 @@ class SyncRepository {
     // Pehle quota ki wajah se stuck hui entries wapas pending (quota reset ho chuka ho sakta hai).
     await queue.resetQuotaStuck();
     final pending = await queue.pending(limit: pushBatchLimit);
+    final p = await SharedPreferences.getInstance();
+    final hbApi = api is SyncHeartbeat ? api as SyncHeartbeat : null;
+    final owedBefore = p.getBool(prefsBumpOwed) ?? false;
+    if (hbApi != null && pending.isNotEmpty && !owedBefore) await p.setBool(prefsBumpOwed, true);
     for (final entry in pending) {
       var ok = false;
       var offline = false;
@@ -195,6 +217,7 @@ class SyncRepository {
       } else {
         // Asli wajah lastError mein (Sync History / stuck list mein dikhti hai).
         await queue.markFailed(entry.id!, error);
+        ErrorLog.note('sync push ${entry.entityType}', error);
         failed++;
       }
     }
@@ -207,9 +230,50 @@ class SyncRepository {
       }
     }
 
+    // Doosre devices ko batao ke naya data aaya. Na ho saka to nishan rehta hai aur agli sync phir koshish karti hai.
+    var bumped = false;
+    if (hbApi != null) {
+      if (pushed > 0 || owedBefore) {
+        try {
+          await hbApi.bumpHeartbeat().timeout(const Duration(seconds: 15));
+          bumped = true;
+          await p.remove(prefsBumpOwed);
+        } catch (e) {
+          if (!isNetworkError(e)) ErrorLog.note('sync heartbeat', e);
+        }
+      } else if (pending.isNotEmpty) {
+        await p.remove(prefsBumpOwed); // kuch gaya hi nahi
+      }
+    }
+    if (pushBlocked != null && (denied.isNotEmpty || looksLikeQuotaMessage(pushBlocked))) ErrorLog.note('sync push', pushBlocked);
+
     // ---- 2. PULL ----
-    final p = await SharedPreferences.getInstance();
     final since = p.getInt(prefsLastSync) ?? 0;
+
+    // Sasta check: cloud par kisi ne kuch nahi badla to poori pull (har list ki query) chhor do.
+    String? heartbeat;
+    if (hbApi != null) {
+      try {
+        heartbeat = await hbApi.readHeartbeat().timeout(const Duration(seconds: 20));
+      } catch (_) {
+        heartbeat = null; // rules mein branch_sync nahi / net: pehle jaisi poori pull
+      }
+    }
+    final lastHb = p.getString(prefsLastHeartbeat);
+    final sinceFull = nowMs() - (p.getInt(prefsLastFullPull) ?? 0);
+    // Apna hi push: counter theek 1 barha => beech mein kisi aur ne kuch nahi likha.
+    final onlyMine = bumped && heartbeatOnlyOwnBump(lastHb, heartbeat);
+    if (!forceNextPull &&
+        heartbeat != null &&
+        heartbeat.isNotEmpty &&
+        since > 0 &&
+        (heartbeat == lastHb || onlyMine) &&
+        sinceFull >= 0 &&
+        sinceFull < fullPullEveryMs) {
+      if (onlyMine) await p.setString(prefsLastHeartbeat, heartbeat);
+      await queue.pruneSynced(nowMs() - pruneAfterMs);
+      return SyncResult(pushedCount: pushed, failedCount: failed, pulledOk: true, pushError: pushBlocked);
+    }
 
     final pullStartedAt = nowMs();
     final PullResult changes;
@@ -229,13 +293,22 @@ class SyncRepository {
     if (repair != null) {
       try {
         await repair(db);
-      } catch (_) {/* sync kabhi nahi rukti */}
+      } catch (e, st) {
+        ErrorLog.note('sync repair', e, st); // sync kabhi nahi rukti
+      }
     }
 
     // CLOCK-SKEW FIX: kisi device ki clock aage ho to uska updatedAt checkpoint ko future mein le jata tha aur
     // baqi devices ke docs skip hote the. Checkpoint kabhi is pull ke start se aage nahi.
     final checkpoint = changes.serverTime < pullStartedAt ? changes.serverTime : pullStartedAt;
     await p.setInt(prefsLastSync, checkpoint);
+    await p.setInt(prefsLastFullPull, nowMs());
+    forceNextPull = false;
+    if (heartbeat != null && heartbeat.isNotEmpty) {
+      await p.setString(prefsLastHeartbeat, heartbeat);
+    } else {
+      await p.remove(prefsLastHeartbeat);
+    }
 
     // Safai: 7 din se purani synced queue rows.
     await queue.pruneSynced(nowMs() - pruneAfterMs);
@@ -272,6 +345,7 @@ class SyncRepository {
 
   static String _pullError(SyncBackend api, Object e) {
     if (e is BranchNotConfiguredException) return e.message;
+    if (!isNetworkError(e)) ErrorLog.note('sync pull', e);
     return api.isPermissionDenied(e)
         ? api.permissionDeniedMessage()
         : isNetworkError(e)

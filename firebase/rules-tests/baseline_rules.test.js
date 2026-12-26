@@ -114,3 +114,12 @@ test('due_followups: invalid fields are rejected, branchId cannot change', async
   await assertFails(updateDoc(doc(db, 'due_followups/ok'), { branchId: 'b2' }));
   await assertSucceeds(deleteDoc(doc(db, 'due_followups/ok')));
 });
+
+test('heartbeat (branch_sync): own branch only, only branchId / at / n', async () => {
+  const db = dbFor('uid-b1');
+  await assertSucceeds(getDoc(doc(db, 'branch_sync/b1')));
+  await assertSucceeds(setDoc(doc(db, 'branch_sync/b1'), { branchId: 'b1', at: 1, n: 1 }));
+  await assertFails(setDoc(doc(db, 'branch_sync/b1'), { branchId: 'b1', at: 1, n: 1, extra: 1 }));
+  await assertFails(setDoc(doc(db, 'branch_sync/b2'), { branchId: 'b2', at: 1, n: 1 }));
+  await assertFails(getDoc(doc(db, 'branch_sync/b2')));
+});

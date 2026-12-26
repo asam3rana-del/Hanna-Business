@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 
+import '../services/error_log.dart';
 import 'sync_repository.dart';
 
 /// Ek sync run ka natija — Kotlin `Result.success/failure(workDataOf(KEY_SUMMARY ...))`.
@@ -186,6 +187,7 @@ class SyncWorker {
             .join(' | ');
         if (where.isNotEmpty) msg = '$msg  @ $where';
       }
+      ErrorLog.note('sync', e, st);
       outcome = SyncOutcome(success: false, summary: 'Sync failed: $msg');
     }
     lastOutcome.value = outcome;

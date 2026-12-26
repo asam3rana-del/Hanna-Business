@@ -119,6 +119,10 @@ class FakeGoogle {
             t[parts.last] = v;
           }
         }
+        for (final t in ((w['updateTransforms'] as List?) ?? const []).cast<Map>()) {
+          final k = t['fieldPath'] as String;
+          now[k] = ((now[k] as num?) ?? 0) + (decodeValue(t['increment']) as num);
+        }
         put(p, now);
       }
       return send(200, {});
@@ -220,6 +224,21 @@ void main() {
     expect(g.data('products/p1')['stock'], 5.0);
     await api.push(e('product', 'p1', 'increment_stock', {'delta': -2.0}));
     expect(g.data('products/p1')['stock'], 5.0);
+  });
+
+  test('PC ka nishan (branch_sync): har push par ek barhta hai, sirf teen fields', () async {
+    await open();
+    expect(await api.readHeartbeat(), '');
+    await api.bumpHeartbeat();
+    final one = await api.readHeartbeat();
+    await api.bumpHeartbeat();
+    final two = await api.readHeartbeat();
+    expect(heartbeatOnlyOwnBump(one, two), isTrue);
+    expect(g.data('branch_sync/b1').keys.toSet(), {'branchId', 'at', 'n'});
+    expect(g.data('branch_sync/b1')['n'], 2);
+    g.deny = (p) => p.startsWith('branch_sync');
+    await expectLater(api.readHeartbeat(), throwsA(anything)); // purane rules => SyncRepository poori pull karta hai
+    g.deny = null;
   });
 
   test('token purana ho jaye to khud naya leta hai; Device ID wahi', () async {

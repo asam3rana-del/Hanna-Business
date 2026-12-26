@@ -216,3 +216,36 @@ abstract class DeviceApproval {
   /// Maalik: staff ka device hatana (maalik ka nahi — rules rok dete hain).
   Future<void> removeMember(String uid);
 }
+
+/// Sasta "cloud par kuch naya hai?" check (optional — jo backend ise implement kare).
+///
+/// Har branch ka ek chhota document `branch_sync/{branchId}`: koi bhi device push kare to ise badal deta hai.
+/// Doosre devices sync par pehle sirf yahi 1 document parhte hain; wahi purana ho to ~70 collection queries
+/// (har ek kam az kam 1 Firestore read) chhor di jati hain — idle devices ki daily read limit nahi khati.
+/// Rules mein `branch_sync` na ho (parh na sake) to pehle jaisi poori pull hoti hai.
+abstract class SyncHeartbeat {
+  /// Branch ka aakhri badlao marker. Document na ho => ''. Parh na sake => throw.
+  Future<String> readHeartbeat();
+
+  /// Push ke baad marker badlo.
+  Future<void> bumpHeartbeat();
+}
+
+/// Heartbeat documents ki collection.
+const String heartbeatCollection = 'branch_sync';
+
+/// QUOTA FIX: heartbeat "at|n" mein `n` counter hai (har push par atomic +1). Pichli dafa dekha hua [before] aur
+/// apne push ke baad parha hua [after]: counter theek 1 barha = beech mein sirf isi device ne likha (poori pull
+/// faltu). Koi bhi shak (khali, purana random `n`, parse na ho, 2+ barha) => false (pehle jaisi pull).
+bool heartbeatOnlyOwnBump(String? before, String? after) {
+  int? counter(String? hb) {
+    if (hb == null || hb.isEmpty) return null;
+    final i = hb.lastIndexOf('|');
+    if (i < 0) return null;
+    return int.tryParse(hb.substring(i + 1).trim());
+  }
+
+  final a = counter(before);
+  final b = counter(after);
+  return a != null && b != null && b == a + 1;
+}

@@ -30,7 +30,7 @@ import 'sync_types.dart';
 /// STATUS: HEADER + PUSH + PULL + APPLY (hissa 1 + 2, sab 20 collections) + branch cleanup
 /// (count/delete) — `SyncApi.kt` mukammal. Wiring `installSyncWiring()` (settings_sync.dart) se main() mein
 /// hoti hai: `SyncRepository.backend = SyncApi.instance`, `afterApply = mergeOwnDuplicateExpenses`.
-class SyncApi implements SyncBackend, DeviceApproval {
+class SyncApi implements SyncBackend, SyncHeartbeat, DeviceApproval {
   SyncApi._();
   static final SyncApi instance = SyncApi._();
 
@@ -62,6 +62,35 @@ class SyncApi implements SyncBackend, DeviceApproval {
 
   /// Windows par native Firestore band (dekhein [firestoreFor]). Tests ke liye badla ja sakta hai.
   static bool windowsFirestoreBlocked = Platform.isWindows;
+
+  // ---------------------------------------------------------------- HEARTBEAT ([SyncHeartbeat])
+
+  @override
+  Future<String> readHeartbeat() async {
+    final fs = await firestoreFor();
+    if (fs == null) throw StateError('cloud not ready');
+    final branch = BranchConfigStore.current;
+    final snap = await fs.collection(heartbeatCollection).doc(branch).get(const GetOptions(source: Source.server));
+    if (!snap.exists) return '';
+    final m = snap.data() ?? const <String, dynamic>{};
+    final at = m['at'];
+    final atS = at is Timestamp ? at.millisecondsSinceEpoch.toString() : '$at';
+    return '$atS|${m['n']}';
+  }
+
+  @override
+  Future<void> bumpHeartbeat() async {
+    final fs = await firestoreFor();
+    if (fs == null) return;
+    final branch = BranchConfigStore.current;
+    // QUOTA FIX: `n` ab counter (atomic +1). Push karne wala device push ke baad dekhta hai ke counter sirf 1
+    // barha (yani sirf usi ne likha) — tab apne hi data ki poori pull nahi karta (heartbeatOnlyOwnBump).
+    await fs.collection(heartbeatCollection).doc(branch).set({
+      'branchId': branch,
+      'at': DateTime.now().millisecondsSinceEpoch,
+      'n': FieldValue.increment(1),
+    }, SetOptions(merge: true));
+  }
 
   // ---------------------------------------------------------------- NAYA DEVICE ([DeviceApproval])
 

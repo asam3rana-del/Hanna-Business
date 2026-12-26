@@ -70,3 +70,10 @@ Is liye har PC ko apna Email / Password user dein (phone par bhi laga sakte hain
 4. Jo Device ID nazar aaye use malik ke phone se approve karein (Settings › Users › Staff phones / PC). Aage ye ID nahi badlegi, dobara install par bhi nahi.
 
 Email / password isi PC ke Windows Credential Manager mein rehta hai (`lib/sync/pc_cloud_login.dart`); cloud ya backup mein nahi jata.
+
+## Sasti sync: `branch_sync` (Dec 26)
+- Har branch ka ek chhota document `branch_sync/{branchId}` (`branchId`, `at`, `n`). Jo device kuch bheje wo `n` ek barhata hai; baqi devices pehle sirf yahi parhte hain aur kuch naya na ho to 31 lists nahi parhte.
+- **Rules dobara publish karni zaroori hain** (`firestore.device-roles.rules` ya `firestore.rules`). Publish na hon to sync chalti rehti hai, sirf pehle jaisi mehngi.
+- Tarteeb: pehle dukaan ke **sab** devices par nayi app, phir rules publish. Purani app nishan nahi badalti, us ka bheja data baqi devices ko 3 ghante tak der se mil sakta hai (haath se "Sync Now" foran laata hai).
+- Haath se "Sync Now", restore aur "Resync from" hamesha poori pull karte hain.
+- Sync / backup kyun ruka: About > **Error log** (WhatsApp par bhejne ka button).

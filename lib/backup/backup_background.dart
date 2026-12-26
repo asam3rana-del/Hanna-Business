@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../services/due_alert_service.dart';
+import '../services/error_log.dart';
 import 'backup_scheduler.dart';
 import 'offsite_backup.dart';
 
@@ -44,7 +45,8 @@ class BackupBackground {
         frequency: BackupScheduler.checkInterval, // 15 min = Android ka minimum
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep, // 0.9: periodic ka apna enum
       );
-    } catch (_) {
+    } catch (e, st) {
+      ErrorLog.note('background schedule', e, st);
       // Plugin na ho / OEM battery policy — foreground Timer fallback maujood hai.
     }
   }
@@ -64,7 +66,8 @@ void backupCallbackDispatcher() {
       // Roz ki cake-order notification (subah: aaj / late; shaam: kal ki tayyari).
       await DueAlertService.checkAndNotify();
       return true;
-    } catch (_) {
+    } catch (e, st) {
+      ErrorLog.note('background (backup / reminders)', e, st);
       return false; // Kotlin Result.retry()
     }
   });

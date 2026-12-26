@@ -3,6 +3,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_info.dart';
 import '../services/app_update.dart';
+import '../services/crash_reporter.dart';
+import '../services/error_log.dart';
 import '../theme/theme_manager.dart';
 import '../utils/loc.dart';
 import '../widgets/food_premium.dart';
@@ -12,6 +14,42 @@ import '../widgets/hanna_business_logo.dart';
 /// Play Store policy: privacy policy ka link aur data delete karwane ka tareeqa app ke andar.
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
+
+  Future<void> _errorLog(BuildContext context) async {
+    final list = await ErrorLog.entries();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(Loc.t('Error log', 'ایرر لاگ')),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              list.isEmpty ? Loc.t('No errors recorded', 'کوئی ایرر نہیں') : list.join('\n\n'),
+              style: const TextStyle(fontSize: 12.5),
+            ),
+          ),
+        ),
+        actions: [
+          if (list.isNotEmpty) ...[
+            TextButton(
+              onPressed: () async {
+                await ErrorLog.clear();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text(Loc.t('Clear', 'صاف کریں')),
+            ),
+            TextButton(
+              onPressed: () => _open(ctx, CrashReporter.whatsAppUri(ErrorLog.asText(list))),
+              child: Text(Loc.t('Send on WhatsApp', 'واٹس ایپ پر بھیجیں')),
+            ),
+          ],
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(Loc.t('Close', 'بند کریں'))),
+        ],
+      ),
+    );
+  }
 
   Future<void> _open(BuildContext context, Uri uri) async {
     var ok = false;
@@ -108,6 +146,14 @@ class AboutScreen extends StatelessWidget {
                 title: Loc.t('Check for update', 'اپڈیٹ چیک کریں'),
                 sub: version,
                 onTap: () => AppUpdate.checkNow(context),
+              ),
+              _Tile(
+                icon: Icons.bug_report_outlined,
+                color: p.flatAmberFg,
+                soft: p.flatAmberBg,
+                title: Loc.t('Error log', 'ایرر لاگ'),
+                sub: Loc.t('Why a sync or backup stopped — send it to support', 'سنک یا بیک اپ کیوں رکا — سپورٹ کو بھیجیں'),
+                onTap: () => _errorLog(context),
               ),
             ]),
             PremiumSection(Loc.t('PRIVACY & DATA', 'پرائیویسی اور ڈیٹا')),

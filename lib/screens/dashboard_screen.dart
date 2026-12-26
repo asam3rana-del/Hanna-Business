@@ -16,6 +16,7 @@ import '../services/dashboard_prefs.dart';
 import '../services/biometric.dart';
 import '../services/crash_handler.dart';
 import '../services/crash_reporter.dart';
+import '../services/error_log.dart';
 import '../services/session.dart';
 import '../sync/settings_sync.dart';
 import '../services/business_type.dart';
@@ -197,6 +198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// Kotlin `showCrashDialog`: pichli baar crash hui ho to log dikhao (Share / Copy / Dismiss).
   Future<void> _checkLastCrash() async {
+    ErrorLog.uploadIfAny().ignore(); // chupke se pakri sync / backup ghaltiyan: dialog nahi, sirf developer ko
     final text = await CrashHandler.getLastCrash();
     if (text == null || !mounted) return;
     // Cloud Sync juda ho to developer ko khud (Firestore crash_reports) — dialog ka intezar kiye baghair.

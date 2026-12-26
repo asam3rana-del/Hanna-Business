@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { test, before, after, beforeEach } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, increment } from 'firebase/firestore';
 
 const rules = readFileSync(new URL('../firestore.device-roles.rules', import.meta.url), 'utf8');
 
@@ -172,4 +172,18 @@ test('crash_reports: any provisioned device can create its own short report; nob
   await assertFails(getDoc(doc(as('u-admin'), 'crash_reports/r1')));
   await assertFails(updateDoc(doc(as('u-cash'), 'crash_reports/r1'), { text: 'y' }));
   await assertFails(deleteDoc(doc(as('u-admin'), 'crash_reports/r1')));
+});
+
+test('heartbeat (branch_sync): every role reads / bumps its own branch only, only the three fields', async () => {
+  for (const uid of ['u-old', 'u-admin', 'u-mgr', 'u-cash']) {
+    const db = as(uid);
+    await assertSucceeds(getDoc(doc(db, 'branch_sync/b1')));
+    await assertSucceeds(setDoc(doc(db, 'branch_sync/b1'), { branchId: 'b1', at: 1, n: increment(1) }, { merge: true }));
+    await assertFails(getDoc(doc(db, 'branch_sync/b2')));
+    await assertFails(setDoc(doc(db, 'branch_sync/b2'), { branchId: 'b2', at: 1, n: 1 }));
+    await assertFails(setDoc(doc(db, 'branch_sync/b1'), { branchId: 'b2', at: 1, n: 1 }));
+    await assertFails(setDoc(doc(db, 'branch_sync/b1'), { branchId: 'b1', at: 1, n: 1, extra: 'x' }));
+  }
+  await assertFails(getDoc(doc(as('stranger'), 'branch_sync/b1')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'branch_sync/b1')));
 });

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:ah_developer_kiryana_store/sync/sync_push_plan.dart';
+import 'package:ah_developer_kiryana_store/sync/sync_types.dart';
 import 'package:ah_developer_kiryana_store/sync/sync_seed_fields.dart';
 
 /// Phase 10: SyncApi.push ke SAAF faisle (Firestore ke baghair) + seedFields. Asli Firestore
@@ -69,6 +70,11 @@ void main() {
       expect(upsertClock({'updatedAt': 200, '_deleted': true}), 200);
       expect(shouldApplyUpsert(100, upsertClock({'updatedAt': 200, '_deleted': true})), isFalse);
       // Naya doc.
+      // Mitai hui cheez par purani upsertAt pari ho: delete ka waqt chalega, us se pehle ka edit zinda na kare.
+      final gone = {'updatedAt': 200, 'upsertAt': 50, '_deleted': true};
+      expect(upsertClock(gone), 200);
+      expect(shouldApplyUpsert(100, upsertClock(gone)), isFalse);
+      expect(shouldApplyUpsert(201, upsertClock(gone)), isTrue);
       expect(upsertClock(null), isNull);
       expect(shouldApplyUpsert(1, upsertClock(null)), isTrue);
       // Asli purana upsert (upsertAt naya) phir bhi nahi lagta.
@@ -264,5 +270,14 @@ void main() {
       expect(await loadSeedFields(db, entityType: 'product', entityId: 'nope'), isEmpty);
       expect(await loadSeedFields(db, entityType: 'expense', entityId: 'x'), isEmpty);
     });
+  });
+
+  test('heartbeat: sirf apna push => theek 1 barhna; koi bhi shak => poori pull', () {
+    expect(heartbeatOnlyOwnBump('10|4', '20|5'), isTrue);
+    expect(heartbeatOnlyOwnBump('10|4', '20|6'), isFalse);
+    expect(heartbeatOnlyOwnBump('10|4', '10|4'), isFalse);
+    expect(heartbeatOnlyOwnBump(null, '20|1'), isFalse);
+    expect(heartbeatOnlyOwnBump('', '20|1'), isFalse);
+    expect(heartbeatOnlyOwnBump('10|abc', '20|1'), isFalse);
   });
 }

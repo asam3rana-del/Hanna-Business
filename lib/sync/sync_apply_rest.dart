@@ -315,6 +315,7 @@ Future<void> applyExpenses(DatabaseExecutor db, List<SyncDoc> rows, {required in
     final serverId = _s(row['serverId']);
     if (serverId == null) continue;
     if (row['_deleted'] == true) {
+      if (await _keepPending(db, q, 'expense', 'expenses', serverId, (r) => 'expense (${_s(r['category']) ?? ''}, Rs ${_f2(_dbl(r['amount']))})')) continue;
       await db.delete('expenses', where: 'serverId = ?', whereArgs: [serverId]);
       continue;
     }
@@ -345,6 +346,29 @@ Future<void> applyExpenses(DatabaseExecutor db, List<SyncDoc> rows, {required in
   }
 }
 
+/// Bina serverId wala local row jo [where] se mile (sab se purana) — pull mein aaye doc ka "wahi" row.
+Future<Map<String, Object?>?> _unclaimed(DatabaseExecutor db, String table, String where, List<Object?> args) async {
+  final rows = await db.query(table, where: "(serverId IS NULL OR serverId = '') AND $where", whereArgs: args, orderBy: 'id ASC', limit: 1);
+  return rows.isEmpty ? null : rows.first;
+}
+
+/// Doosre device se delete aaya magar is device ka edit abhi upload nahi hua: chupke se na mitao — local copy rakho aur
+/// conflict likho (sale / purchase jaisa). Entry ja chuki ho to agli sync par sab devices wahi dekhte hain jo cloud par ho.
+Future<bool> _keepPending(DatabaseExecutor db, SyncQueueDao q, String type, String table, String serverId,
+    String Function(Map<String, Object?>) describe) async {
+  if (await q.pendingCountForEntity(type, serverId) == 0) return false;
+  final local = await _findBy(db, table, 'serverId', serverId);
+  if (local != null) {
+    await _conflict(
+      db,
+      '$type:$serverId',
+      'A delete for this ${describe(local)} arrived from another device while your unsynced edit was still pending — '
+      'kept your local copy. Check it and delete it yourself if the delete was correct.',
+    );
+  }
+  return true;
+}
+
 // ----------------------------------------------------------------- payments
 
 Future<void> applyPayments(DatabaseExecutor db, List<SyncDoc> rows, {required int Function() nowMs}) async {
@@ -353,6 +377,7 @@ Future<void> applyPayments(DatabaseExecutor db, List<SyncDoc> rows, {required in
     final serverId = _s(row['serverId']);
     if (serverId == null) continue;
     if (row['_deleted'] == true) {
+      if (await _keepPending(db, q, 'payment', 'payments', serverId, (r) => 'payment (${_s(r['reference']) ?? ''}, Rs ${_f2(_dbl(r['amount']))})')) continue;
       await db.delete('payments', where: 'serverId = ?', whereArgs: [serverId]);
       continue;
     }
@@ -394,9 +419,13 @@ Future<void> applyPayments(DatabaseExecutor db, List<SyncDoc> rows, {required in
       'updatedAt': _i(row['updatedAt']) ?? createdAt,
       'dirty': 0,
     };
-    final existing = await _findBy(db, 'payments', 'serverId', serverId);
+    var existing = await _findBy(db, 'payments', 'serverId', serverId);
+    // DOHRI PAYMENT: is device par wahi payment pehle se hai magar bina serverId (purana / restore wala data) => naya
+    // row nahi, usi ko ye serverId do. Pehle naya row banta aur ye device apni copy bhi alag naam se bhejta tha.
+    existing ??= await _unclaimed(db, 'payments', 'reference = ? AND partyType = ? AND amount = ? AND createdAt = ?',
+        [reference, partyType, values['amount'], createdAt]);
     if (existing != null) {
-      await db.update('payments', values, where: 'id = ?', whereArgs: [existing['id']]);
+      await db.update('payments', {...values, 'serverId': serverId}, where: 'id = ?', whereArgs: [existing['id']]);
     } else {
       await db.insert('payments', {...values, 'serverId': serverId});
     }
@@ -412,6 +441,7 @@ Future<void> applyCashTransactions(DatabaseExecutor db, List<SyncDoc> rows,
     final serverId = _s(row['serverId']);
     if (serverId == null) continue;
     if (row['_deleted'] == true) {
+      if (await _keepPending(db, q, 'cash_transaction', 'cash_transactions', serverId, (r) => 'cash entry (${_s(r['reason']) ?? ''}, Rs ${_f2(_dbl(r['amount']))})')) continue;
       await db.delete('cash_transactions', where: 'serverId = ?', whereArgs: [serverId]);
       continue;
     }
@@ -433,9 +463,11 @@ Future<void> applyCashTransactions(DatabaseExecutor db, List<SyncDoc> rows,
       'updatedAt': _i(row['updatedAt']) ?? createdAt,
       'dirty': 0,
     };
-    final existing = await _findBy(db, 'cash_transactions', 'serverId', serverId);
+    var existing = await _findBy(db, 'cash_transactions', 'serverId', serverId);
+    existing ??= await _unclaimed(db, 'cash_transactions', 'reference = ? AND type = ? AND amount = ? AND createdAt = ?',
+        [values['reference'], type, values['amount'], createdAt]);
     if (existing != null) {
-      await db.update('cash_transactions', values, where: 'id = ?', whereArgs: [existing['id']]);
+      await db.update('cash_transactions', {...values, 'serverId': serverId}, where: 'id = ?', whereArgs: [existing['id']]);
     } else {
       await db.insert('cash_transactions', {...values, 'serverId': serverId});
     }
@@ -748,6 +780,7 @@ Future<void> applyWorkers(DatabaseExecutor db, List<SyncDoc> rows, {required int
     if (row['_deleted'] == true) {
       final local = await _findBy(db, 'workers', 'serverId', serverId);
       if (local == null) continue;
+      if (await _keepPending(db, q, 'worker', 'workers', serverId, (r) => 'worker "${_s(r['name']) ?? ''}"')) continue;
       final wid = local['id'];
       final money = (Sqflite.firstIntValue(
                   await db.rawQuery('SELECT COUNT(*) FROM worker_advances WHERE workerId = ?', [wid])) ??
@@ -1055,6 +1088,7 @@ Future<void> applyUtilityBills(DatabaseExecutor db, List<SyncDoc> rows, {require
     if (row['_deleted'] == true) {
       final local = await _findBy(db, 'utility_bills', 'serverId', serverId);
       if (local == null) continue;
+      if (await _keepPending(db, q, 'utility_bill', 'utility_bills', serverId, (r) => 'bill "${_s(r['name']) ?? ''}"')) continue;
       await db.delete('utility_bill_payments', where: 'billId = ?', whereArgs: [local['id']]);
       await db.delete('utility_bills', where: 'id = ?', whereArgs: [local['id']]);
       continue;

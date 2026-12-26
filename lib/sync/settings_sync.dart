@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../db/app_database.dart';
+import '../services/error_log.dart';
 import '../db/maintenance_sync.dart';
 import '../db/party_repository.dart';
 import '../utils/loc.dart';
@@ -217,6 +218,7 @@ class SettingsSync {
   /// warna sync chalao aur natija ka summary lautao ("Sync complete" jab summary khali ho).
   static Future<String?> syncNow() async {
     if (!await isOnline()) return null;
+    SyncRepository.forceNextPull = true; // haath se Sync Now: hamesha poori pull
     final o = await SyncWorker.instance.syncNowOnce();
     if (o.summary.isNotEmpty) return o.summary;
     return o.success ? 'Sync complete' : 'Sync failed';
@@ -295,7 +297,9 @@ class SettingsSync {
     var stuck = 0;
     try {
       stuck = (await SyncQueueDao(db).stuck()).length;
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('sync stuck count', e);
+    }
     var rows = <Map<String, Object?>>[];
     try {
       rows = await db.query('audit', orderBy: 'createdAt DESC, id DESC', limit: historyLimit);

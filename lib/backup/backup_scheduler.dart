@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backup_background.dart';
+import '../services/error_log.dart';
 import 'backup_helper.dart';
 
 /// Mirrors BackupScheduler.kt — automatic offline backups:
@@ -69,17 +70,23 @@ class BackupScheduler with WidgetsBindingObserver {
 
       // Dono ek saath due hon (jaise sham ko pehli baar app khula) to ek hi backup, dono stamp.
       final file = await BackupHelper.backupNow();
-      if (file == null) return; // fail / DB nahi — agli check par dobara koshish
+      if (file == null) {
+        // fail / DB nahi — agli check par dobara koshish
+        ErrorLog.note('auto backup', BackupHelper.lastError ?? 'backup nahi bana');
+        return;
+      }
       if (noonDue) await prefs.setString(_keyLastNoon, today);
       if (nightDue) await prefs.setString(_keyLastNight, today);
-    } catch (_) {
-      // Scheduler kabhi app crash na kare.
+    } catch (e, st) {
+      ErrorLog.note('backup scheduler', e, st); // Scheduler kabhi app crash na kare.
     }
   }
 
   Future<void> _runBackup() async {
     try {
       await BackupHelper.backupIfDue(minGapMinutes: 30);
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('backup (30 min)', e, st);
+    }
   }
 }
