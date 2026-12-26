@@ -12,6 +12,7 @@ import '../widgets/ag_ui.dart';
 import '../widgets/bt_ui.dart';
 import '../widgets/slip_share.dart';
 import 'bt_collect_screen.dart';
+import 'bt_double_screen.dart';
 import 'bt_items_screen.dart';
 import 'bt_loads_screen.dart';
 import 'bt_orders_screen.dart';
@@ -101,10 +102,11 @@ class _BtDayScreenState extends State<BtDayScreen> {
   @override
   Widget build(BuildContext context) => BtLoader(
         key: ValueKey(AgencyRepository.dayStart(_day)),
-        load: () async => (await AgencyRepository.instance.day(_day), _today ? await AgencyRepository.instance.collection() : const <BtCollect>[]),
+        load: () async => (await AgencyRepository.instance.day(_day), _today ? await AgencyRepository.instance.collection() : const <BtCollect>[],
+            _today && Session.isAdminOrManager ? await AgencyRepository.instance.doubleBills() : const <BtDouble>[]),
         builder: (context, d, reload) {
           final p = ThemeManager.palette;
-          final (r, collect) = d;
+          final (r, collect, twice) = d;
           Future<void> go(Widget w) async {
             await btPush(context, w);
             reload();
@@ -113,6 +115,9 @@ class _BtDayScreenState extends State<BtDayScreen> {
           final late = [for (final c in collect) if (c.of(BtWhen.late) > 0.5) c], due = [for (final c in collect) if (c.of(BtWhen.today) > 0.5) c];
           final unsettled = [for (final v in r.vans) if (!v.load.closed) v];
           final watch = <Widget>[
+            if (twice.isNotEmpty)
+              _watch(p, Icons.copy_all_outlined, p.red, Loc.t('One order billed twice: ${_nShops(twice.length)}', 'ایک آرڈر کے دو بل: ${twice.length} دکانیں'),
+                  slipMoney(twice.fold(0.0, (a, d) => a + d.extra)), () => go(const BtDoubleScreen())),
             if (late.isNotEmpty)
               _watch(p, Icons.event_busy_outlined, p.red, Loc.t('Late collection: ${_nShops(late.length)}', 'لیٹ وصولی: ${late.length} دکانیں'),
                   slipMoney(late.fold(0.0, (a, c) => a + c.of(BtWhen.late))), () => go(const BtCollectScreen())),

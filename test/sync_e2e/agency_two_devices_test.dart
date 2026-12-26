@@ -5,6 +5,7 @@ import 'package:ah_developer_kiryana_store/db/agency_repository.dart';
 import 'package:ah_developer_kiryana_store/db/app_database.dart';
 import 'package:ah_developer_kiryana_store/models/agency.dart';
 import 'package:ah_developer_kiryana_store/services/business_type.dart';
+import 'package:ah_developer_kiryana_store/services/session.dart';
 
 import 'devices.dart';
 
@@ -102,21 +103,70 @@ void main() {
     await expectAgencySame('do phone');
   });
 
-  // Maujooda had (chhupi nahi): net ke baghair do phone ek doosre ko nahi dekh sakte.
-  test('EK hi order ka bill do offline phone par => do bill bante hain, magar dono devices par hisaab barabar', () async {
-    await use(a);
-    final o = await repo.saveOrder(shop: 'Ahmad Store', lines: packs(5));
-    await syncAll();
-    cloud.online = false;
-    for (final d in [a, b]) {
-      await use(d);
-      await repo.saveBill(shop: 'Ahmad Store', orderId: o.id, lines: packs(5), free: const []);
+  // Net ke baghair do phone ek doosre ko nahi dekh sakte: do bill bante hain, sync ke baad office ko warning.
+  group('EK hi order ka bill do offline phone par', () {
+    late BtOrder o;
+    setUp(() async {
+      await use(a);
+      o = await repo.saveOrder(shop: 'Ahmad Store', lines: packs(5));
+      await syncAll();
+      cloud.online = false;
+      for (final d in [a, b]) {
+        await use(d);
+        await repo.saveBill(shop: 'Ahmad Store', orderId: o.id, lines: packs(5), free: const [], paid: 1000);
+        expect(await repo.doubleBills(), isEmpty, reason: 'ek phone par ek hi bill');
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      cloud.online = true;
+      await syncAll();
+    });
+
+    for (final which in [0, 1]) {
+      test('dono par warning; ${which + 1} number bill wapas => stock, udhaar, cash ek hi bill ka aur warning khatam', () async {
+        await expectAgencySame('do bill');
+        for (final d in [b, a]) {
+          await use(d);
+          expect((await repo.doubleBills()).single.bills, hasLength(2), reason: d.name);
+          expect(await balanceOf('Ahmad Store'), 2 * (5 * 720 - 1000));
+        }
+        final d = (await repo.doubleBills()).single;
+        expect(d.bills.first.at, lessThan(d.bills.last.at));
+        final gone = d.bills[which].invoice, keep = d.bills[1 - which].invoice;
+        await repo.returnDouble(d, gone);
+        await expectLater(repo.returnDouble(d, keep), throwsStateError, reason: 'aakhri bill yahan se wapas nahi');
+        await syncAll();
+        for (final x in [a, b]) {
+          await use(x);
+          expect(await repo.doubleBills(), isEmpty, reason: x.name);
+          expect((await repo.bills()).single.invoice, keep, reason: x.name);
+          expect((await repo.order(o.id))!.invoice, keep, reason: x.name);
+          expect(await balanceOf('Ahmad Store'), 5 * 720 - 1000, reason: x.name);
+          expect((await repo.itemMap())[code]!.product.stock, 95 * 6, reason: x.name);
+          final db = await AppDatabase.instance.database;
+          final cash = (await db.rawQuery("SELECT SUM(CASE type WHEN 'IN' THEN amount ELSE -amount END) AS t FROM cash_transactions")).single['t'] as num;
+          expect(cash, 1000, reason: x.name);
+        }
+        await expectAgencySame('ek wapas');
+      });
     }
-    cloud.online = true;
-    await syncAll();
-    expect(await repo.bills(), hasLength(2));
-    expect(await repo.orders(), isEmpty);
-    await expectAgencySame('ek order do bill');
+
+    test('"dono sahi" => dono bill rehte hain, warning dono devices par khatam; salesman na wapas kar sake na band', () async {
+      await use(a);
+      final d = (await repo.doubleBills()).single;
+      final role = Session.role;
+      Session.role = 'cashier';
+      await expectLater(repo.keepBoth(d), throwsA(anything));
+      await expectLater(repo.returnDouble(d, d.bills.last.invoice), throwsA(anything));
+      Session.role = role;
+      await repo.keepBoth(d);
+      await syncAll();
+      for (final x in [a, b]) {
+        await use(x);
+        expect(await repo.doubleBills(), isEmpty, reason: x.name);
+        expect(await repo.bills(), hasLength(2), reason: x.name);
+      }
+      await expectAgencySame('dono sahi');
+    });
   });
 
   test('agency mein purana backup restore => dono phir barabar, bill / order dohra nahi', () async {

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../db/ag_lots_repository.dart';
 import '../db/ag_records_repository.dart';
 import '../db/agency_repository.dart';
+import '../models/agency.dart';
 import '../db/agri_repository.dart';
 import '../db/cloth_repository.dart';
 import '../db/dashboard_board_repository.dart' show TopGroup;
@@ -37,6 +38,7 @@ import 'bt_collect_screen.dart';
 import 'bt_day_screen.dart';
 import 'bt_items_screen.dart';
 import 'bt_limits_screen.dart';
+import 'bt_double_screen.dart';
 import 'bt_loads_screen.dart';
 import 'bt_office_screens.dart';
 import 'bt_orders_screen.dart';
@@ -405,6 +407,7 @@ Future<BizDash?> loadBizDash() async {
       final expiring = (await AgLotsRepository.instance.expiring()).length;
       final claims = am ? (await repo.claims()).where((c) => c.pending).fold<double>(0.0, (a, c) => a + c.amount) : 0.0;
       final late = open.where((v) => v.load.at < today).length;
+      final twice = am ? await repo.doubleBills() : const <BtDouble>[];
       final collect = (await repo.collection()).where((c) => c.now > 0.5).length;
       return BizDash(
         figures: [
@@ -429,6 +432,9 @@ Future<BizDash?> loadBizDash() async {
             ? Loc.t('No bottles yet — add them from Bottles & Rates', 'ابھی کوئی بوتل نہیں — "بوتلیں اور ریٹ" سے شامل کریں')
             : Loc.t('Enough stock of every bottle', 'سب بوتلیں کافی ہیں'),
         cards: [
+          for (final d in twice)
+            BizCard(Loc.t('2 BILLS', 'دو بل'), d.order.shop, Loc.t('${d.bills.length} bills of one order', 'ایک آرڈر کے ${d.bills.length} بل'),
+                Loc.t('extra', 'فالتو'), _rs(d.extra), () => const BtDoubleScreen(), bad: true),
           for (final v in open)
             if (v.load.at < today)
               BizCard(Loc.t('NOT SETTLED', 'حساب باقی'), v.load.salesman, Loc.t('Van of ${slipDate(DateTime.fromMillisecondsSinceEpoch(v.load.at))}', '${slipDate(DateTime.fromMillisecondsSinceEpoch(v.load.at))} کی گاڑی'),
@@ -437,7 +443,7 @@ Future<BizDash?> loadBizDash() async {
             BizCard(i.product.stock <= 0 ? Loc.t('FINISHED', 'ختم') : Loc.t('LOW', 'کم'), i.product.name, i.brand, i.size, btText(i.product.stock, i),
                 () => const BtItemsScreen(lowOnly: true), bad: i.product.stock <= 0),
         ],
-        badges: {'bt_orders': due, 'bt_collect': collect, 'bt_vans': late, 'bt_items': low.length, 'bt_expiry': expiring},
+        badges: {'bt_orders': due + twice.length, 'bt_collect': collect, 'bt_vans': late, 'bt_items': low.length, 'bt_expiry': expiring},
       );
     case Business.cloth:
       final list = await ClothRepository.instance.articles();

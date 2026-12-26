@@ -9,6 +9,7 @@ import '../utils/slip_pdf_data.dart' show slipDate, slipMoney;
 import '../widgets/ag_ui.dart';
 import '../widgets/bt_ui.dart';
 import 'bt_bill_screen.dart';
+import 'bt_double_screen.dart';
 import 'bt_loads_screen.dart';
 
 /// Booking: kis dukaan ko kya aur kab pohanchana hai. "Maal ki list" se seedha gaari load.
@@ -29,11 +30,12 @@ class _BtOrdersScreenState extends State<BtOrdersScreen> {
   Widget build(BuildContext context) => BtLoader(
         load: () async {
           final repo = AgencyRepository.instance;
-          return (await repo.orders(), {for (final r in await repo.routes()) r.id: r.name}, await repo.itemMap());
+          return (await repo.orders(), {for (final r in await repo.routes()) r.id: r.name}, await repo.itemMap(),
+              Session.isAdminOrManager ? await repo.doubleBills() : const <BtDouble>[]);
         },
         builder: (context, d, reload) {
           final p = ThemeManager.palette;
-          final (all, routes, map) = d;
+          final (all, routes, map, twice) = d;
           final used = {for (final o in all) if (routes.containsKey(o.routeId)) o.routeId};
           final route = used.contains(_route) ? _route : '';
           final list = [for (final o in all) if (route.isEmpty || o.routeId == route) o];
@@ -52,9 +54,10 @@ class _BtOrdersScreenState extends State<BtOrdersScreen> {
             appBar: agBar(Loc.t('Orders', 'آرڈرز')),
             floatingActionButton: FloatingActionButton.extended(
                 onPressed: () => go(const BtBillScreen(orderFirst: true)), icon: const Icon(Icons.add), label: Text(Loc.t('New Order', 'نیا آرڈر'))),
-            body: all.isEmpty
+            body: all.isEmpty && twice.isEmpty
                 ? AgEmpty(Loc.t('No pending orders.', 'کوئی آرڈر باقی نہیں۔'), icon: Icons.event_available_outlined)
                 : btBody([
+                    if (twice.isNotEmpty) BtDoubleBanner(twice, onTap: () => go(const BtDoubleScreen())),
                     AgFigures([
                       (Loc.t('Pending', 'باقی'), '${list.length}', null),
                       (Loc.t('Amount', 'رقم'), slipMoney(list.fold(0.0, (a, o) => a + _amount(o, map))), null),

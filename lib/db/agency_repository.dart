@@ -522,7 +522,7 @@ class AgencyRepository {
       }
       await _put(
           '$_bill$invoice',
-          BtBillLink(routeId: routeId, loadId: loadId, by: by, shopKey: key,
+          BtBillLink(routeId: routeId, loadId: loadId, by: by, shopKey: key, orderId: orderId,
               claim: {for (final f in free) if (f.claim > 0) f.item.code: f.claim}).encode());
       if (o != null) await _put('$_order${o.id}', o.copyWith(invoice: invoice).encode());
       return invoice;
@@ -539,12 +539,13 @@ class AgencyRepository {
     return [if (r != null) 'Route: ${r.name}', if (l.by.isNotEmpty && !(await _officeNames()).contains(l.by.trim().toLowerCase())) 'Salesman: ${l.by}'];
   }
 
-  Future<List<BtBillRow>> bills({int from = 0, int? to, String? loadId}) async {
+  Future<List<BtBillRow>> bills({int from = 0, int? to, String? loadId, bool fromOrders = false}) async {
     final db = await AppDatabase.instance.executor;
     final rows = await db.rawQuery(
       'SELECT s.invoice, s.total, s.paid, s.createdAt, c.name AS cname, a.value AS link FROM sales s '
       "JOIN app_settings a ON a.key = '$_bill' || s.invoice LEFT JOIN customers c ON c.id = s.customerId "
       "WHERE s.status != 'returned' AND s.createdAt >= ? AND s.createdAt < ? ${loadId == null ? '' : 'AND a.value LIKE ? '}"
+      "${fromOrders ? 'AND a.value LIKE \'%\"order\":\"%\' ' : ''}"
       'ORDER BY s.createdAt DESC, s.invoice DESC',
       [from, to ?? 1 << 52, if (loadId != null) '%"load":"$loadId"%'],
     );
@@ -554,6 +555,42 @@ class AgencyRepository {
           BtBillRow('${r['invoice']}', (r['cname'] as String?) ?? '', _n(r['total']), _n(r['paid']), _n(r['createdAt']).toInt(), l),
     ];
   }
+
+  /// Order jin ke ek se zyada bill hain: do phone net ke baghair ek doosre ko nahi dekh sakte, is liye rok nahi sakte —
+  /// sync ke baad office ko dikhate hain. Wapas hua bill nahi ginte; "dono sahi" kaha hua order bhi nahi.
+  Future<List<BtDouble>> doubleBills() async {
+    final by = <String, List<BtBillRow>>{};
+    for (final b in await bills(fromOrders: true)) {
+      if (b.link.orderId.isNotEmpty) (by[b.link.orderId] ??= []).add(b);
+    }
+    final out = <BtDouble>[];
+    for (final e in by.entries) {
+      if (e.value.length < 2) continue;
+      final o = await order(e.key);
+      if (o == null || e.value.every((b) => o.okBills.contains(b.invoice))) continue;
+      out.add(BtDouble(o, e.value.reversed.toList()));
+    }
+    return out;
+  }
+
+  /// Do bill mein se [invoice] wapas: maal stock mein, udhaar aur likhi hui wasooli ulti. Aakhri bill yahan se wapas nahi hota.
+  Future<void> returnDouble(BtDouble d, String invoice) => AppDatabase.instance.atomic((_) async {
+        final now = (await doubleBills()).where((x) => x.order.id == d.order.id).firstOrNull;
+        if (now == null || !now.bills.any((b) => b.invoice == invoice)) {
+          throw StateError('Is order ka ab ek hi bill hai — shayad kisi aur ne wapas kar diya');
+        }
+        await SaleRepository.instance.returnSale(invoice);
+        final keep = now.bills.firstWhere((b) => b.invoice != invoice).invoice;
+        if (now.order.invoice == invoice) await _put('$_order${now.order.id}', now.order.copyWith(invoice: keep).encode());
+      });
+
+  /// Shop ko waqai do dafa maal gaya: dono bill rahein, warning band.
+  Future<void> keepBoth(BtDouble d) => AppDatabase.instance.atomic((_) async {
+        _office();
+        final o = await order(d.order.id);
+        if (o == null) throw StateError('Order nahi mila');
+        await _put('$_order${o.id}', o.copyWith(okBills: {...o.okBills, for (final b in d.bills) b.invoice}.toList()).encode());
+      });
 
   static double _n(Object? v) => v is num ? v.toDouble() : 0.0;
 

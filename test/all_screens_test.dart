@@ -35,6 +35,7 @@ import 'package:ah_developer_kiryana_store/screens/bulk_translate_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bt_bill_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bt_collect_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bt_day_screen.dart';
+import 'package:ah_developer_kiryana_store/screens/bt_double_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bt_items_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bt_loads_screen.dart';
 import 'package:ah_developer_kiryana_store/screens/bt_office_screens.dart';
@@ -169,6 +170,7 @@ void main() {
     'BtOrdersScreen': () => BtOrdersScreen(),
     'BtCollectScreen': () => BtCollectScreen(),
     'BtDayScreen': () => BtDayScreen(),
+    'BtDoubleScreen': () => BtDoubleScreen(),
     'BtReportScreen': () => BtReportScreen(),
     'BtRoutesScreen': () => BtRoutesScreen(),
     'BtSchemesScreen': () => BtSchemesScreen(),

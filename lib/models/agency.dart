@@ -295,6 +295,7 @@ class BtOrder {
     this.note = '',
     this.invoice = '',
     this.cancelled = false,
+    this.okBills = const [],
   });
 
   final String id, by, shopKey, shop, routeId, note, invoice;
@@ -306,15 +307,18 @@ class BtOrder {
   final int day;
   final bool cancelled;
 
+  /// Office ne dekh kar kaha: is order ke ye sab bill sahi hain (do dafa maal gaya) — in par dobara warning nahi.
+  final List<String> okBills;
+
   bool get open => invoice.isEmpty && !cancelled;
 
-  BtOrder copyWith({String? invoice, bool? cancelled}) => BtOrder(
+  BtOrder copyWith({String? invoice, bool? cancelled, List<String>? okBills}) => BtOrder(
       id: id, at: at, by: by, shopKey: shopKey, shop: shop, routeId: routeId, lines: lines, discount: discount, day: day,
-      note: note, invoice: invoice ?? this.invoice, cancelled: cancelled ?? this.cancelled);
+      note: note, invoice: invoice ?? this.invoice, cancelled: cancelled ?? this.cancelled, okBills: okBills ?? this.okBills);
 
   String encode() => jsonEncode({
         'id': id, 'at': at, 'by': by, 'key': shopKey, 'shop': shop, 'route': routeId, 'disc': discount, 'day': day, 'note': note,
-        'inv': invoice, 'del': cancelled, 'lines': [for (final l in lines) l.toJson()],
+        'inv': invoice, 'del': cancelled, if (okBills.isNotEmpty) 'ok': okBills, 'lines': [for (final l in lines) l.toJson()],
       });
   static BtOrder? decode(String raw) {
     final m = _map(raw);
@@ -331,6 +335,7 @@ class BtOrder {
       note: _s(m['note']),
       invoice: _s(m['inv']),
       cancelled: m['del'] == true,
+      okBills: [if (m['ok'] case final List l) for (final x in l) _s(x)],
       lines: [
         if (m['lines'] case final List l)
           for (final x in l)
@@ -342,18 +347,23 @@ class BtOrder {
 
 /// Ek bill kis route, gaari aur salesman ka hai.
 class BtBillLink {
-  const BtBillLink({this.routeId = '', this.loadId = '', this.by = '', this.shopKey = '', this.claim = const {}});
+  const BtBillLink({this.routeId = '', this.loadId = '', this.by = '', this.shopKey = '', this.orderId = '', this.claim = const {}});
   final String routeId, loadId, by, shopKey;
+
+  /// Kis order ka bill hai. Do phone net ke baghair ek hi order ka bill banayein to yahi se pakra jata hai.
+  final String orderId;
 
   /// barcode -> muft bottle jin ki laagat company degi.
   final Map<String, double> claim;
 
-  String encode() => jsonEncode({'route': routeId, 'load': loadId, 'by': by, 'key': shopKey, 'claim': claim});
+  String encode() => jsonEncode(
+      {'route': routeId, 'load': loadId, 'by': by, 'key': shopKey, if (orderId.isNotEmpty) 'order': orderId, 'claim': claim});
   static BtBillLink? decode(String raw) {
     final m = _map(raw);
     if (m == null) return null;
     return BtBillLink(
-        routeId: _s(m['route']), loadId: _s(m['load']), by: _s(m['by']), shopKey: _s(m['key']), claim: _qtys(m['claim']));
+        routeId: _s(m['route']), loadId: _s(m['load']), by: _s(m['by']), shopKey: _s(m['key']), orderId: _s(m['order']),
+        claim: _qtys(m['claim']));
   }
 }
 
@@ -439,6 +449,16 @@ class BtBillRow {
   final double total, paid;
   final int at;
   final BtBillLink link;
+}
+
+/// Ek hi order ke ek se zyada zinda bill (pehla = sab se pehle bana).
+class BtDouble {
+  const BtDouble(this.order, this.bills);
+  final BtOrder order;
+  final List<BtBillRow> bills;
+
+  /// Jo raqam faltu lagi ho sakti hai: pehle bill ke ilawa sab.
+  double get extra => bills.skip(1).fold(0.0, (a, b) => a + b.total);
 }
 
 /// Gaari ka zinda hisaab (bill, wasooli aur kharche se nikla; kahin save nahi).
